@@ -334,7 +334,7 @@ async function drive(positional: string[], flags: Flags): Promise<void> {
     await browser.close();
   }
   for (const e of consoleErrors) log(`console error: ${e.split("\n")[0]}`);
-  const lines = failure instanceof Error ? failure.message.split("\n").map((l) => l.trim()) : [String(failure)];
+  const lines = failure instanceof Error ? failure.message.replace(/\u001b\[[0-9;]*m/g, "").split("\n").map((l) => l.trim()) : [String(failure)];
   const reason = [lines[0], lines.find((l) => l.includes("waiting for"))].filter(Boolean).join(" | ");
   const verdict = failure ? `result: fail\nreason: ${reason}` : "result: pass";
   log(verdict);
