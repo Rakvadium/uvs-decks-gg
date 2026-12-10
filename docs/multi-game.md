@@ -1,8 +1,8 @@
-# Multi-game platform (Phases 1–2)
+# Multi-game platform
 
-The app is becoming **tcgdecks.gg**: one account, many TCGs, each game on its own subdomain
-(`uvs.tcgdecks.gg`, later `cyberpunk.tcgdecks.gg`). UniVersus (`uvs`) is the only game shipped
-in Phases 1–2; Cyberpunk TCG is Phase 3.
+The app is **tcgdecks.gg**: one account, many TCGs, each game on its own subdomain
+(`uvs.tcgdecks.gg`, `cyberpunk.tcgdecks.gg`). Both UniVersus (`uvs`) and Cyberpunk TCG
+(`cyberpunk`) are live.
 
 This doc is the design contract. Implementers follow it; if code evidence forces a change,
 update this doc in the same change.
@@ -491,62 +491,11 @@ builders, `sanitizeSameOriginPath`, code checks, hint cookie) live in `shared/au
     `src/lib/auth-local-host.ts` also accept `*.localhost`. The patch marker is a versioned
     comment (`tcgdecks-local-host-vN`); bump it whenever the replacement body changes.
 
-## Rollout / ops (human)
+## Ops & follow-up
 
-**Cutover completed 2026-11-10.** PR #271 is merged, `master` matches `dev`, and production Convex
-is deployed from `dev`. The steps below are kept as a record; don't deploy from `multi-game-platform`.
+Cutover completed 2026-11-10 (`master` and production Convex run the multi-game platform with catalogs published for `uvs` and `cyberpunk`).
 
-Done before cutover (checked 2026-10-21): production Convex already runs the multi-game functions,
-the `migrateDeckSetup` and `backfillGameField` migrations ran, and catalogs are published for both
-games (`catalog/uvs/v31`, `catalog/cyberpunk/v2`). The merged branch exports the same Convex
-functions as production, with no schema change, and the live `master` frontend doesn't read the
-fields it changes, so its Convex deploy is backward compatible.
-
-### Prep (no user-visible change)
-
-1. **DNS.** Both domains are registered outside Vercel, with zones in Route 53.
-   - `tcgdecks.gg`: add `CNAME cname.vercel-dns.com` for `uvs`, `cyberpunk`, `www.uvs` and
-     `www.cyberpunk` (the apex and `www` already point at Vercel). Or move the domain's
-     nameservers to Vercel (`ns1`/`ns2.vercel-dns.com`); the zone has no mail records to carry over.
-   - `uvsdecks.gg`: the registrar lists AWS **and** Vercel nameservers, and the Route 53 zone has no
-     apex record, so the bare domain fails for resolvers that reach AWS. Keep one set. Moving to
-     Vercel-only means re-adding the Proton verification TXT record in Vercel DNS.
-2. **R2 CORS** (optional): the bucket has no CORS rules, so the browser's direct catalog fetch fails
-   on every host and falls back to the same-origin `/catalog-proxy` rewrite (`next.config.ts`).
-   Allowing `https://tcgdecks.gg` and `https://*.tcgdecks.gg` (plus dev
-   `http://*.tcgdecks.localhost:8090`) skips the failed first request.
-3. **`NEXT_PUBLIC_ROOT_DOMAINS`:** unset in both Vercel and Convex, so both use the defaults. If you
-   set it, set the **same** comma list in both: Next inlines it at build time and
-   `isAllowedHandoffOrigin` reads it in Convex. A mismatch breaks the auth handoff.
-4. **Password reset email** is broken today, unrelated to cutover: production Convex has no
-   `AUTH_RESEND_KEY`, and the sender `no-reply@tcg-decks.gg` (hyphenated) is not a registered domain.
-   Fix the sender to a verified Resend domain and set the key.
-5. PR #271 (`multi-game-platform` → `dev`) green and tested on its Vercel preview.
-
-### Cutover (in this order)
-
-Production frontend deploys from `master`; the Vercel build does not deploy Convex. Once the
-multi-game frontend is live, its middleware 301s `uvsdecks.gg` → `uvs.tcgdecks.gg`, so the
-`tcgdecks.gg` domains must be serving **before** `master` moves.
-
-1. **Convex:** deploy from `multi-game-platform` with owner approval. Diff
-   `convex function-spec` before and after.
-2. **Vercel domains:** detach `tcgdecks.gg` and `www.tcgdecks.gg` from the old `tcg-decks` project
-   (detach from the project; `vercel domains rm` removes the domain from the account). On
-   `uvs-decks-gg` add `tcgdecks.gg`, `uvs.tcgdecks.gg` and `cyberpunk.tcgdecks.gg` (production), and
-   `www.tcgdecks.gg`, `www.uvs.tcgdecks.gg`, `www.cyberpunk.tcgdecks.gg` as 308 redirects to their
-   bare host (the app would send `www.uvs…` to the apex picker). Keep `uvsdecks.gg` and
-   `www.uvsdecks.gg` attached with no redirect; the middleware handles them. Wait for the
-   certificates. Until step 3 these hosts serve the old app.
-3. **Ship:** merge #271 into `dev`, fast-forward `master` to `dev`, push.
-4. **Smoke test:** the `tcgdecks.gg` picker, sign-in on the apex handing off to `uvs.tcgdecks.gg`,
-   `cyberpunk.tcgdecks.gg`, `uvsdecks.gg/decks/<id>` landing on the same deck, every `www` host.
-
-Rollback: Vercel Instant Rollback to the previous production deployment. The Convex deploy can
-stay. Users are signed out once on the move (sessions are per host).
-
-### Follow-up
-
-Make `game`/`setup` required (schema fields **and** the public function `game` args, which are
-optional only for rolling-deploy compatibility), drop legacy deck fields, old indexes and the
-legacy-aware lookup fallbacks.
+- **`NEXT_PUBLIC_ROOT_DOMAINS`:** unset in Vercel and Convex so both use the defaults. If overridden, set the **same** comma list in both (Next inlines it at build time and `isAllowedHandoffOrigin` reads it in Convex; a mismatch breaks auth handoff).
+- **R2 CORS (optional):** without CORS rules on the bucket, direct browser catalog fetches fall back to the same-origin `/catalog-proxy` rewrite (`next.config.ts`). Allowing `https://tcgdecks.gg`, `https://*.tcgdecks.gg`, and `http://*.tcgdecks.localhost:8090` avoids the initial fallback request.
+- **Password reset email:** requires `AUTH_RESEND_KEY` in Convex and a verified Resend sender domain.
+- **Pending schema tightening:** make `game`/`setup` required (schema fields **and** public function `game` args, which remain optional for rolling-deploy compatibility), then drop legacy deck fields, old indexes, and legacy-aware lookup fallbacks.

@@ -9,8 +9,7 @@
 
 ## Implementation alignment
 
-- **Composition:** Follow [component-architecture-playbook.md](./component-architecture-playbook.md) so dialogs, panels, and pages stay small and testable.
-- **Theming:** Session-backed theme and palette preferences should remain coherent with `next-themes` and existing color scheme tokens.
+- **Theming:** Session-backed theme (`data-color-theme`), light/dark mode (`class="dark"`), and chrome (`data-chrome`) preferences stay coherent with `ColorSchemeProvider` and CSS tokens in `src/styles/base.css` and `src/styles/themes/*.css`. Live catalog at `/design`.
 
 ## Pick a shared primitive first
 
@@ -382,8 +381,6 @@ The border, surface, tone and z-index ladders above ship as named Tailwind utili
 
 ## Motion
 
-Canonical ladder: [theme-chrome-guidelines.md](./theme-chrome-guidelines.md) § Motion. This app’s wiring:
-
 | Role | Duration | What may change |
 | --- | --- | --- |
 | Hover / press / chrome feedback | `duration-150` | Color, opacity, `transform` |
@@ -414,18 +411,10 @@ Casing and tracking are chrome-owned. Never write `uppercase`, `tracking-*` (exc
 
 Avoid `text-[7px]`–`text-[9px]`. Values that must never be transformed (set codes, numbers, usernames) opt out with `normal-case tracking-normal` on the leaf element.
 
-See [theme-and-chrome.md](./theme-and-chrome.md) for the token table.
-
 ## Backdrop
 
 Default frosted chrome: `backdrop-blur-sm`. Use `backdrop-blur-md` / `xl` only for full-screen or floating overlays.
-- **Theming and styling:** Follow [theme-chrome-guidelines.md](./theme-chrome-guidelines.md) for token ownership, ladders (border, surface, elevation, radius, z-index, motion, type, backdrop), and authoring. Session-backed preferences and DOM attributes are in [theme-and-chrome.md](./theme-and-chrome.md).
 
-## Related
+## Live catalog
 
-- [theme-chrome-guidelines.md](./theme-chrome-guidelines.md) — portable theme / chrome / styling law
-- [theme-and-chrome.md](./theme-and-chrome.md) — this app’s appearance wiring
-- [PRODUCT_VISION.md](./PRODUCT_VISION.md)
-- [floating-header-islands.md](./floating-header-islands.md) for desktop page header slot semantics
-- [mobile-shell.md](./mobile-shell.md) for mobile chrome slot semantics
-- [features/community/TierListSystem.md](./features/community/TierListSystem.md) for community-specific UX rules
+Inspect live tokens, ladders, and shared primitives at `/design` (`next dev` and Vercel previews).

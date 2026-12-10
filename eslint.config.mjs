@@ -39,7 +39,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    "shadcn-reference/**",
     "data/**",
     "convex/_generated/**",
     "scripts/**",

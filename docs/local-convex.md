@@ -77,7 +77,7 @@ bunx convex import --replace-all -y data/convex-live-snapshot-YYYY-MM-DD.zip
 bun run local:seed --admin
 ```
 
-The process env var overrides `.env.local`. The obvious alternatives fail with Convex CLI 1.31:
+The process env var overrides `.env.local`. The obvious alternatives fail with the Convex CLI:
 `--deployment-name` is rejected while `.env.local` names a `local:` deployment, and `--env-file`
 ignores your `convex login` token (it only accepts a deploy key from the file).
 

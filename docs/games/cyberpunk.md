@@ -1,12 +1,10 @@
-# Cyberpunk TCG (Phase 3)
+# Cyberpunk TCG
 
 Second game on the platform (`GameId` `"cyberpunk"`, host `cyberpunk.tcgdecks.gg`, dev
 `cyberpunk.tcgdecks.localhost:8090`). Platform contracts live in [../multi-game.md](../multi-game.md);
 this doc is the game-specific contract. Update it in the same change if code evidence forces a change.
 
-Status: **wave A done** (shared module + Convex foundation). Wave B (React UI) replaces the
-placeholder client module `src/games/cyberpunk/index.ts`, which reuses the UVS `ui` for now
-(`TODO(phase3-ui)`).
+Status: **shipped** (shared rules/setup module, Convex schema, official card importer, and client UI in `src/games/cyberpunk/`). Only admin card form / draft review fields remain open.
 
 ## Module (`shared/games/cyberpunk/**`)
 
@@ -183,11 +181,11 @@ It writes through the admin HTTP API (`upsert-set`, `upsert-cards-batch` with `g
 then `rebuild-catalog-aggregates` with `{ "game": "cyberpunk" }`). Seed the format first with
 `admin.seedFormats({ game: "cyberpunk" })`. There is no placeholder fixture set.
 
-## Open items for wave B (UI)
+## Deck UI & remaining follow-ups
 
-- Done (wave B2, `src/games/cyberpunk/components/deck/**`): Legend slots + picker (Legend cards only,
+- Deck UI (`src/games/cyberpunk/components/deck/**`): Legend slots + picker (Legend cards only,
   search, color filter, duplicate names / full slots disabled), RAM budget summary per color
   (`ram-budget-model.ts`), "Set As Legend" card action, Legend avatars on deck tiles, stats (cost curve,
   colors, card types), import/export via `setupCards` (`deckSetup.importPatch`), Legend → main deck
   offers "Add as Legend". Tests: `tests/cyberpunk-deck-setup-ui.test.ts`.
-- Admin card form / draft review don't expose the new columns yet.
+- **Open:** Admin card form / draft review don't expose the Cyberpunk columns yet.
