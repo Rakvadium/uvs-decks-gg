@@ -1,56 +1,12 @@
-# Documentation map
+# Reference documentation
 
-**Product intent:** [PRODUCT_VISION.md](./PRODUCT_VISION.md)
+Lean, code-referenced contracts for `tcgdecks.gg`. Agent safety rules and commands live in [`AGENTS.md`](../AGENTS.md).
 
-**Runtime picture:** [SYSTEM_ANALYSIS.md](./SYSTEM_ANALYSIS.md)
-
-**Multi-game platform (tcgdecks.gg):** [multi-game.md](./multi-game.md)
-
-**UI structure:** [component-architecture-playbook.md](./component-architecture-playbook.md)
-
-**Agents:** [`AGENTS.md`](../AGENTS.md)
-
----
-
-## Core
-
-
-| Doc                                                                  | Role                                      |
-| -------------------------------------------------------------------- | ----------------------------------------- |
-| [PRODUCT_VISION.md](./PRODUCT_VISION.md)                             | Outcomes, scope, principles               |
-| [SYSTEM_ANALYSIS.md](./SYSTEM_ANALYSIS.md)                           | Clients, Convex, data, integrations       |
-| [multi-game.md](./multi-game.md)                                     | Game modules, hosts/routing, game-scoped data, auth handoff, rollout |
-| [local-convex.md](./local-convex.md)                                 | Local dev: multi-game hosts, local Convex, data refresh, worktrees (cloud dev = production) |
-| [component-architecture-playbook.md](./component-architecture-playbook.md) | Feature folders and UI module shape |
-| [UI_UX_DESIGN.md](./UI_UX_DESIGN.md)                                 | Interface patterns and constraints        |
-| [theme-chrome-guidelines.md](./theme-chrome-guidelines.md)           | Portable theme / chrome / styling law     |
-| [floating-header-islands.md](./floating-header-islands.md)          | Desktop page header slot semantics (island bars)  |
-| [mobile-shell.md](./mobile-shell.md)                                 | Mobile chrome slot semantics (nav, tab bar, search, sheets) |
-| [theme-and-chrome.md](./theme-and-chrome.md)                         | This app’s appearance wiring              |
-
-
-## Features
-
-
-| Doc                                                                                          | Role                                 |
-| -------------------------------------------------------------------------------------------- | ------------------------------------ |
-| [features/community/TierListSystem.md](./features/community/TierListSystem.md)               | Tier lists, ranked scopes, rankings  |
-| [teams-feature-implementation.md](./teams-feature-implementation.md)                         | Teams permissions and flows          |
-| [implementation/notes/legality-dates.md](./implementation/notes/legality-dates.md)           | Format legality date semantics       |
-| [universus/ability-text.md](./universus/ability-text.md)                                     | Card `text`: reminders vs abilities, colon rules |
-
-Missing / planned feature docs: `card-data-hooks.md`, `content-moderation-and-language-filter.md`.
-
-
-## Process
-
-
-| Doc                                                      | Role                                      |
-| -------------------------------------------------------- | ----------------------------------------- |
-| [BACKLOG.md](./BACKLOG.md)                               | Queued work                               |
-| [CHANGELOG.md](./CHANGELOG.md)                           | Release-facing history                    |
-
-
-## Historical material
-
-Older placeholders, process docs, finished checklists, handoffs, and deferred spikes live in **[`_noLongerNeeded/`](../_noLongerNeeded/)**.
+| Doc | Scope |
+| --- | --- |
+| [local-convex.md](./local-convex.md) | Local Convex backend, multi-game `*.tcgdecks.localhost` URLs, test seeding, snapshot refresh, worktrees |
+| [multi-game.md](./multi-game.md) | Game modules, host routing, auth handoff, game-scoped schema/indexes, storage keys |
+| [games/cyberpunk.md](./games/cyberpunk.md) | Cyberpunk TCG rules, card schema extensions, deck setup, gallery filters, UI |
+| [UI_UX_DESIGN.md](./UI_UX_DESIGN.md) | Design tokens, ladders, shared primitives, and `design/*` ESLint rules |
+| [universus/ability-text.md](./universus/ability-text.md) | UniVersus `cards.text` normalization rules (reminders vs abilities, colons) |
+| [implementation/notes/legality-dates.md](./implementation/notes/legality-dates.md) | `setLegality.rotatesOutAt` vs `cardLegality.effectiveDate` timestamp semantics |
