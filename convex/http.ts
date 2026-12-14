@@ -10,6 +10,13 @@ import {
 } from "./adminHttp";
 import { uploadCardImage } from "./adminCardImagesHttp";
 import { stripeWebhook } from "./billingHttp";
+import {
+  mcpConsumeRateLimit,
+  oauthRevokeToken,
+  oauthTokenExchange,
+  oauthVerifyAccessToken,
+  registerOAuthClient,
+} from "./mcpOAuthHttp";
 
 const http = httpRouter();
 
@@ -19,6 +26,31 @@ http.route({
   path: "/billing/stripe-webhook",
   method: "POST",
   handler: stripeWebhook,
+});
+http.route({
+  path: "/mcp-internal/oauth/register",
+  method: "POST",
+  handler: registerOAuthClient,
+});
+http.route({
+  path: "/mcp-internal/oauth/token",
+  method: "POST",
+  handler: oauthTokenExchange,
+});
+http.route({
+  path: "/mcp-internal/oauth/revoke",
+  method: "POST",
+  handler: oauthRevokeToken,
+});
+http.route({
+  path: "/mcp-internal/oauth/verify",
+  method: "POST",
+  handler: oauthVerifyAccessToken,
+});
+http.route({
+  path: "/mcp-internal/rate-limit",
+  method: "POST",
+  handler: mcpConsumeRateLimit,
 });
 
 http.route({ path: "/admin/upsert-set", method: "POST", handler: upsertSet });

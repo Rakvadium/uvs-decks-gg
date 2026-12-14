@@ -7,13 +7,16 @@ import {
   Check,
   CreditCard,
   ExternalLink,
+  KeyRound,
   Lock,
   Shield,
   Sparkles,
   Terminal,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -95,10 +98,15 @@ export default function BillingPageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const billing = useQuery(api.billing.getMyBilling);
+  const connectedApps = useQuery(api.mcpOAuth.listMyConnectedApps);
   const setEntitlementOverride = useMutation(api.billing.setEntitlementOverride);
+  const revokeMyToken = useMutation(api.mcpOAuth.revokeMyToken);
+  const revokeAllMyTokens = useMutation(api.mcpOAuth.revokeAllMyTokens);
 
   const [stripeStatus, setStripeStatus] = useState<StripeStatusResponse | null>(null);
-  const [busyAction, setBusyAction] = useState<"checkout" | "portal" | "override" | null>(null);
+  const [busyAction, setBusyAction] = useState<
+    "checkout" | "portal" | "override" | "revoke" | null
+  >(null);
 
   useEffect(() => {
     let active = true;
@@ -178,6 +186,34 @@ export default function BillingPageClient() {
       );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to update override.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRevokeToken = async (tokenId: Id<"oauthTokens">, clientName: string) => {
+    setBusyAction("revoke");
+    try {
+      await revokeMyToken({ tokenId });
+      toast.success(`Disconnected ${clientName}.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not revoke connection.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRevokeAll = async () => {
+    setBusyAction("revoke");
+    try {
+      const count = await revokeAllMyTokens({});
+      toast.success(
+        count > 0
+          ? `Revoked ${count} MCP connection${count === 1 ? "" : "s"}.`
+          : "No active MCP connections to revoke.",
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not revoke connections.");
     } finally {
       setBusyAction(null);
     }
@@ -388,6 +424,77 @@ export default function BillingPageClient() {
               </CardContent>
             </Card>
           </div>
+
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="h-5 w-5 text-primary" />
+                    <CardTitle>Connected MCP Apps</CardTitle>
+                  </div>
+                  {connectedApps && connectedApps.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleRevokeAll()}
+                    >
+                      Revoke All
+                    </Button>
+                  ) : null}
+                </div>
+                <CardDescription>
+                  AI assistants and clients currently authorized via OAuth 2.1.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {connectedApps === undefined ? (
+                  <LoadingState label="Loading connected apps..." />
+                ) : connectedApps.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No MCP clients connected yet. Add{" "}
+                    <span className="font-medium text-foreground">/api/mcp</span> in Claude Code,
+                    Codex, or any OAuth-compatible MCP client to connect.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {connectedApps.map((app) => (
+                      <Panel
+                        key={app._id}
+                        className="flex flex-wrap items-center justify-between gap-3 p-4"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-medium text-foreground">{app.clientName}</p>
+                            <Badge tone="outline" size="sm">
+                              {app.scope}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Connected {formatPeriodDate(app.createdAt)}
+                            {app.lastUsedAt
+                              ? ` · Last used ${formatPeriodDate(app.lastUsedAt)}`
+                              : ""}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleRevokeToken(app._id, app.clientName)}
+                          className="gap-1.5"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Revoke
+                        </Button>
+                      </Panel>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
           {billing.isAdmin ? (
             <Card>
