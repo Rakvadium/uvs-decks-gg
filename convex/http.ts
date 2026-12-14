@@ -9,10 +9,17 @@ import {
   upsertSet,
 } from "./adminHttp";
 import { uploadCardImage } from "./adminCardImagesHttp";
+import { stripeWebhook } from "./billingHttp";
 
 const http = httpRouter();
 
 auth.addHttpRoutes(http);
+
+http.route({
+  path: "/billing/stripe-webhook",
+  method: "POST",
+  handler: stripeWebhook,
+});
 
 http.route({ path: "/admin/upsert-set", method: "POST", handler: upsertSet });
 http.route({

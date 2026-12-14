@@ -70,11 +70,12 @@ const LEGACY_LEFT_SIDEBAR_KEY = "uvs-decks-left-sidebar-collapsed";
 const SHOW_DESKTOP_RIGHT_SIDEBAR = true;
 const SHOW_DESKTOP_LEFT_SIDEBAR = true;
 
-export type PageType = "gallery" | "decks" | "deckDetails" | "collection" | "community" | "home" | "admin" | "settings";
+export type PageType = "gallery" | "decks" | "deckDetails" | "collection" | "community" | "home" | "admin" | "settings" | "billing";
 
 function getPageType(pathname: string): PageType | null {
   if (pathname.startsWith("/admin")) return "admin";
   if (pathname === "/settings") return "settings";
+  if (pathname === "/billing") return "billing";
   if (pathname.startsWith("/gallery")) return "gallery";
   if (/^\/decks\/[^/]+/.test(pathname)) return "deckDetails";
   if (pathname === "/decks" || pathname.startsWith("/decks/")) return "decks";
