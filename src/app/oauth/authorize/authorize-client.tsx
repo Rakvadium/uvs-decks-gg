@@ -103,7 +103,9 @@ export function OAuthAuthorizeClient() {
           <CardHeader>
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-5 w-5 text-destructive" />
-              <CardTitle>Invalid Authorization Request</CardTitle>
+              <CardTitle>
+                <h1>Invalid Authorization Request</h1>
+              </CardTitle>
             </div>
             <CardDescription>
               This connection request could not be verified and was blocked for your security.
@@ -169,7 +171,9 @@ export function OAuthAuthorizeClient() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Terminal className="h-5 w-5 text-primary" />
-              <CardTitle>Connect MCP Client</CardTitle>
+              <CardTitle>
+                <h1>Connect MCP Client</h1>
+              </CardTitle>
             </div>
             <Badge tone={isPro ? "success" : "secondary"}>
               {isPro ? "Pro Plan" : "Free Plan"}
@@ -192,7 +196,7 @@ export function OAuthAuthorizeClient() {
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                   <div>
-                    <p className="font-medium text-foreground">Read access (`mcp:read`)</p>
+                    <p className="font-medium text-foreground">Read access (mcp:read)</p>
                     <p className="text-xs text-muted-foreground">
                       Search cards, sets, and formats; inspect your decks, stats, collection, and teams.
                     </p>
@@ -204,7 +208,7 @@ export function OAuthAuthorizeClient() {
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium text-foreground">Write access (`mcp:write`)</p>
+                      <p className="font-medium text-foreground">Write access (mcp:write)</p>
                       {!isPro ? <Badge tone="warning" size="sm">Requires Pro</Badge> : null}
                     </div>
                     <p className="text-xs text-muted-foreground">
