@@ -6,6 +6,7 @@ import { DEFAULT_GAME_ID } from "@shared/games/types";
 import { buildCardNameIndex, findCardByName } from "@shared/games/uvs/deck-text";
 import { normalizeDeckSetup } from "@shared/games/uvs/setup";
 import {
+  computeIllegalSetCodesForFormat,
   filterCatalogCards,
   loadCachedCatalog,
   summarizeCard,
@@ -42,7 +43,12 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
         .string()
         .min(1)
         .optional()
-        .describe("Deck ID to automatically filter to cards legal for that deck's starting character, selected identity symbol, attuned cards matching ANY of the character's symbols, infinity cards, main-deck eligibility, and non-banned status in the deck's format. ALWAYS use this when searching suggestions for a UVS deck."),
+        .describe("Deck ID to automatically filter to cards legal for that deck's starting character, selected identity symbol, attuned cards matching ANY of the character's symbols, infinity cards, main-deck eligibility, and format legality (automatically excludes rotated/non-legal sets and banned cards). ALWAYS use this when searching suggestions for a UVS deck."),
+      format: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Format key (e.g. 'standard', 'retro') to exclude rotated/illegal sets and banned cards. Automatically defaults to the deck's format when forDeckId is provided."),
       deckIdentity: z
         .string()
         .min(1)
@@ -89,8 +95,10 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
 
       let resolvedDeckIdentity = args.deckIdentity?.trim() || undefined;
       let resolvedCharacterSymbols = args.characterSymbols;
+      let resolvedFormat = args.format?.trim() || undefined;
       let mainDeckEligibleOnly = false;
       const excludeCardIds = new Set<string>();
+      let excludeSetCodes: Set<string> | undefined;
       let deckPool:
         | {
             deckId: string;
@@ -108,6 +116,9 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
         });
         if (!deck) {
           throw new Error(`Deck not found or not accessible: ${args.forDeckId}`);
+        }
+        if (!resolvedFormat && deck.format?.trim()) {
+          resolvedFormat = deck.format.trim();
         }
         if (game === "uvs") {
           const setup = normalizeDeckSetup(deck);
@@ -134,31 +145,46 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
           mainDeckEligibleOnly = true;
         }
 
-        if (deck.format) {
-          const legalities = await convex
-            .query(api.formats.getCardLegalityByFormat, {
-              game,
-              formatKey: deck.format,
-            })
-            .catch(() => []);
-          const now = Date.now();
-          for (const entry of legalities) {
-            if (
-              entry.status === "banned" &&
-              (entry.effectiveDate === undefined || entry.effectiveDate <= now)
-            ) {
-              excludeCardIds.add(String(entry.cardId));
-            }
-          }
-        }
-
         deckPool = {
           deckId: String(deck._id),
           deckName: deck.name,
-          format: deck.format,
+          format: resolvedFormat,
           deckIdentity: resolvedDeckIdentity,
           characterSymbols: resolvedCharacterSymbols ?? [],
         };
+      }
+
+      if (resolvedFormat) {
+        const [sets, setLegalities, cardLegalities] = await Promise.all([
+          convex.query(api.sets.list, { game }).catch(() => []),
+          convex
+            .query(api.formats.getSetLegalityByFormat, {
+              game,
+              formatKey: resolvedFormat,
+            })
+            .catch(() => []),
+          convex
+            .query(api.formats.getCardLegalityByFormat, {
+              game,
+              formatKey: resolvedFormat,
+            })
+            .catch(() => []),
+        ]);
+        const now = Date.now();
+        excludeSetCodes = computeIllegalSetCodesForFormat(
+          sets,
+          setLegalities,
+          resolvedFormat,
+          now,
+        );
+        for (const entry of cardLegalities) {
+          if (
+            entry.status === "banned" &&
+            (entry.effectiveDate === undefined || entry.effectiveDate <= now)
+          ) {
+            excludeCardIds.add(String(entry.cardId));
+          }
+        }
       }
 
       const effectiveFilters = {
@@ -167,6 +193,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
         characterSymbols: resolvedCharacterSymbols,
         mainDeckEligibleOnly,
         excludeCardIds: excludeCardIds.size > 0 ? excludeCardIds : undefined,
+        excludeSetCodes: excludeSetCodes && excludeSetCodes.size > 0 ? excludeSetCodes : undefined,
       };
 
       if (catalog) {
@@ -177,6 +204,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
         return {
           game,
           source: "catalog",
+          ...(resolvedFormat ? { format: resolvedFormat } : {}),
           ...(deckPool ? { deckPool } : {}),
           totalMatches: matched.length,
           offset,
@@ -217,6 +245,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
       return {
         game,
         source: "convex",
+        ...(resolvedFormat ? { format: resolvedFormat } : {}),
         ...(deckPool ? { deckPool } : {}),
         totalMatches: filtered.length,
         offset,

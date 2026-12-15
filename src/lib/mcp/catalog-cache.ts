@@ -8,6 +8,7 @@ import { isCharacterCardType } from "@shared/games/uvs/rules/common";
 import { standardMainCardMatchesIdentity } from "@shared/games/uvs/rules/standard";
 import { applySearchSyntax } from "@/lib/search-syntax";
 import { cardMatchesRarityFilter } from "@/lib/universus/rarity";
+import { parseSetLegality } from "@/lib/universus/set-store";
 
 type CardDoc = Doc<"cards">;
 
@@ -172,6 +173,7 @@ export interface StructuredCardFilterArgs {
   characterSymbols?: string[];
   mainDeckEligibleOnly?: boolean;
   excludeCardIds?: Set<string>;
+  excludeSetCodes?: Set<string>;
   keywords?: string[];
   difficultyMin?: number;
   difficultyMax?: number;
@@ -194,6 +196,48 @@ export interface StructuredCardFilterArgs {
   includeBackFaces?: boolean;
 }
 
+/**
+ * Computes lowercase set codes that are NOT legal in `formatKey` (rotated or excluded).
+ * Explicit `setLegality` table entries take precedence over `sets.legality` pipe strings,
+ * mirroring the live gallery (`card-data-provider.tsx`) and format store (`use-formats.ts`).
+ */
+export function computeIllegalSetCodesForFormat(
+  sets: Array<{ code: string; legality?: string }>,
+  setLegalityEntries: Array<{ setCode: string; isLegal: boolean; rotatesOutAt?: number }>,
+  formatKey: string,
+  now = Date.now(),
+): Set<string> {
+  const normalizedFormat = formatKey.trim().toLowerCase();
+  const overrideByCode = new Map<string, { isLegal: boolean; rotatesOutAt?: number }>();
+  for (const entry of setLegalityEntries) {
+    overrideByCode.set(entry.setCode.trim().toLowerCase(), entry);
+  }
+
+  const illegal = new Set<string>();
+  for (const set of sets) {
+    const codeLower = set.code.trim().toLowerCase();
+    const override = overrideByCode.get(codeLower);
+    if (override) {
+      if (!override.isLegal || (override.rotatesOutAt !== undefined && override.rotatesOutAt < now)) {
+        illegal.add(codeLower);
+      }
+      continue;
+    }
+    const legalFormats = parseSetLegality(set.legality).map((f) => f.toLowerCase());
+    if (legalFormats.length > 0 && !legalFormats.includes(normalizedFormat)) {
+      illegal.add(codeLower);
+    }
+  }
+
+  for (const [codeLower, override] of overrideByCode.entries()) {
+    if (!override.isLegal || (override.rotatesOutAt !== undefined && override.rotatesOutAt < now)) {
+      illegal.add(codeLower);
+    }
+  }
+
+  return illegal;
+}
+
 export function filterCatalogCards(
   cards: CardDoc[],
   filters: StructuredCardFilterArgs,
@@ -209,6 +253,13 @@ export function filterCatalogCards(
   return pool.filter((card) => {
     if (!filters.includeBackFaces && card.isFrontFace === false) return false;
     if (filters.excludeCardIds?.has(String(card._id))) return false;
+    if (
+      filters.excludeSetCodes &&
+      card.setCode &&
+      filters.excludeSetCodes.has(card.setCode.trim().toLowerCase())
+    ) {
+      return false;
+    }
 
     if (filters.mainDeckEligibleOnly) {
       const explicitlyWantsCharacter =
