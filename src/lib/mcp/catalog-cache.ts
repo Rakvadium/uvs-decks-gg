@@ -3,6 +3,9 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { toPublicCardImageUrl } from "../../../convex/publicCardUrls";
 import type { GameId } from "@shared/games/types";
+import { canAddCardToDeck } from "@shared/games/uvs/card-eligibility";
+import { isCharacterCardType } from "@shared/games/uvs/rules/common";
+import { standardMainCardMatchesIdentity } from "@shared/games/uvs/rules/standard";
 import { applySearchSyntax } from "@/lib/search-syntax";
 import { cardMatchesRarityFilter } from "@/lib/universus/rarity";
 
@@ -165,6 +168,10 @@ export interface StructuredCardFilterArgs {
   rarity?: string[];
   setCode?: string[];
   symbols?: string[];
+  deckIdentity?: string;
+  characterSymbols?: string[];
+  mainDeckEligibleOnly?: boolean;
+  excludeCardIds?: Set<string>;
   keywords?: string[];
   difficultyMin?: number;
   difficultyMax?: number;
@@ -201,6 +208,28 @@ export function filterCatalogCards(
 
   return pool.filter((card) => {
     if (!filters.includeBackFaces && card.isFrontFace === false) return false;
+    if (filters.excludeCardIds?.has(String(card._id))) return false;
+
+    if (filters.mainDeckEligibleOnly) {
+      const explicitlyWantsCharacter =
+        filters.type?.some((t) => t.trim().toLowerCase() === "character") ?? false;
+      if (!explicitlyWantsCharacter && isCharacterCardType(card.type)) return false;
+      if (!canAddCardToDeck(card)) return false;
+    }
+
+    if (filters.deckIdentity?.trim()) {
+      const charSyms =
+        filters.characterSymbols && filters.characterSymbols.length > 0
+          ? filters.characterSymbols
+          : [filters.deckIdentity];
+      if (
+        !standardMainCardMatchesIdentity(card, filters.deckIdentity, {
+          symbols: charSyms.join("|"),
+        })
+      ) {
+        return false;
+      }
+    }
 
     if (remainingText) {
       const hay = `${card.name} ${card.subname ?? ""} ${card.text ?? ""} ${card.keywords ?? ""}`.toLowerCase();

@@ -397,6 +397,34 @@ describe("Catalog card filter helper", () => {
     expect(withBack.length).toBe(2);
   });
 
+  test("filters UVS deckIdentity with normal identity, character attuned symbols, and infinity", () => {
+    const uvsPool = [
+      { _id: "1", name: "Normal Air", type: "Attack", difficulty: 4, control: 3, symbols: "Air|Fire" },
+      { _id: "2", name: "Attuned Air", type: "Foundation", difficulty: 2, control: 5, symbols: "attuned:air" },
+      { _id: "3", name: "Attuned Death", type: "Attack", difficulty: 4, control: 3, symbols: "attuned:death" },
+      { _id: "4", name: "Attuned Water", type: "Action", difficulty: 3, control: 4, symbols: "attuned:water" },
+      { _id: "5", name: "Infinity Staple", type: "Foundation", difficulty: 1, control: 5, symbols: "infinity" },
+      { _id: "6", name: "Air + Attuned Death", type: "Attack", difficulty: 5, control: 3, symbols: "Air|attuned:death" },
+      { _id: "7", name: "Normal Death Only", type: "Attack", difficulty: 4, control: 3, symbols: "Death|Water" },
+      { _id: "8", name: "Attuned Fire", type: "Foundation", difficulty: 2, control: 5, symbols: "attuned:fire" },
+      { _id: "9", name: "Character Card", type: "Character", symbols: "Air|Death|Water" },
+    ] as Doc<"cards">[];
+
+    const legal = filterCatalogCards(uvsPool, {
+      deckIdentity: "air",
+      characterSymbols: ["air", "death", "water"],
+      mainDeckEligibleOnly: true,
+    });
+    expect(legal.map((c) => c.name)).toEqual([
+      "Normal Air",
+      "Attuned Air",
+      "Attuned Death",
+      "Attuned Water",
+      "Infinity Staple",
+      "Air + Attuned Death",
+    ]);
+  });
+
   test("summarizeCard includes normalized public HTTPS imageUrl", () => {
     const withKey = summarizeCard({
       _id: "c10" as Id<"cards">,
