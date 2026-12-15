@@ -125,9 +125,48 @@ export async function POST(request: Request) {
     enableJsonResponse: true,
   });
 
+  // Safe, zero-PII protocol telemetry so Vercel logs show which MCP methods/extensions clients negotiate.
+  let rpcSummary: Record<string, unknown> | null = null;
+  try {
+    const cloned = await request.clone().json();
+    if (cloned && typeof cloned === "object") {
+      const msg = cloned as Record<string, unknown>;
+      const params =
+        msg.params && typeof msg.params === "object"
+          ? (msg.params as Record<string, unknown>)
+          : undefined;
+      rpcSummary = {
+        method: typeof msg.method === "string" ? msg.method : "unknown",
+        ...(typeof params?.name === "string" ? { tool: params.name } : {}),
+        ...(typeof params?.uri === "string" ? { uri: params.uri } : {}),
+        ...(msg.method === "initialize" && params?.capabilities && typeof params.capabilities === "object"
+          ? {
+              clientExtensions: Object.keys(
+                ((params.capabilities as Record<string, unknown>).extensions as Record<string, unknown>) ?? {},
+              ),
+              protocolVersion:
+                typeof params.protocolVersion === "string" ? params.protocolVersion : undefined,
+            }
+          : {}),
+      };
+    }
+  } catch {
+    // Ignore non-JSON bodies; transport will return the standard JSON-RPC error.
+  }
+
   try {
     await server.connect(transport);
     const response = await transport.handleRequest(request);
+    if (rpcSummary) {
+      console.info(
+        "[mcp]",
+        JSON.stringify({
+          client: verified.clientName,
+          status: response.status,
+          ...rpcSummary,
+        }),
+      );
+    }
     return withCors(response);
   } finally {
     await server.close().catch(() => undefined);
