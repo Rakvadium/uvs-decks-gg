@@ -15,6 +15,7 @@ import {
 } from "@/lib/deck-calculations";
 import { loadCachedCatalog, summarizeCard } from "../catalog-cache";
 import { gameSchema, registerGatedTool, type McpRequestContext } from "../types";
+import { DECK_VIEWER_APP_URI } from "../ui/apps";
 
 const visibilitySchema = z.enum([
   "private",
@@ -249,6 +250,7 @@ export function registerDeckTools(server: McpServer, ctx: McpRequestContext): vo
     description:
       "Fetches a deck with all hydrated cards grouped by main/side/reference sections, setup character/legends, format legality validation, composition & curve stats, and social likes/views. Available on Free tier.",
     tier: "free",
+    uiResourceUri: DECK_VIEWER_APP_URI,
     inputSchema: {
       game: gameSchema,
       deckId: z.string().min(1).describe("Deck ID."),
