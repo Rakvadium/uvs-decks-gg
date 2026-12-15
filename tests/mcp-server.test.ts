@@ -8,6 +8,7 @@ import {
   sanitizeHeaderLine,
 } from "../convex/lib/featureRequestFormat";
 import {
+  computeIllegalSetCodesForFormat,
   decodeCatalogBytes,
   filterCatalogCards,
   summarizeCard,
@@ -423,6 +424,40 @@ describe("Catalog card filter helper", () => {
       "Infinity Staple",
       "Air + Attuned Death",
     ]);
+  });
+
+  test("computeIllegalSetCodesForFormat excludes rotated sets and honors setLegality overrides", () => {
+    const now = 1_800_000_000_000;
+    const illegal = computeIllegalSetCodesForFormat(
+      [
+        { code: "TMNT01", legality: "standard|retro" },
+        { code: "MHA01", legality: "retro" },
+        { code: "AOT01", legality: "standard|retro" },
+        { code: "PROMO1", legality: "retro" },
+      ],
+      [
+        { setCode: "AOT01", isLegal: true, rotatesOutAt: now - 1_000 },
+        { setCode: "PROMO1", isLegal: true },
+        { setCode: "LEGACY99", isLegal: false },
+      ],
+      "standard",
+      now,
+    );
+
+    expect(illegal.has("mha01")).toBe(true); // rotated out via sets.legality
+    expect(illegal.has("aot01")).toBe(true); // rotated out via rotatesOutAt < now
+    expect(illegal.has("legacy99")).toBe(true); // explicit isLegal: false override
+    expect(illegal.has("tmnt01")).toBe(false); // standard-legal
+    expect(illegal.has("promo1")).toBe(false); // explicit isLegal: true override
+
+    const filtered = filterCatalogCards(
+      [
+        { _id: "c1", name: "Standard Card", setCode: "TMNT01", difficulty: 3, control: 4 },
+        { _id: "c2", name: "Rotated Card", setCode: "MHA01", difficulty: 3, control: 4 },
+      ] as Doc<"cards">[],
+      { excludeSetCodes: illegal },
+    );
+    expect(filtered.map((c) => c.name)).toEqual(["Standard Card"]);
   });
 
   test("summarizeCard includes normalized public HTTPS imageUrl", () => {
