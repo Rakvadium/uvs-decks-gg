@@ -17,6 +17,7 @@ import type { McpRequestContext } from "../src/lib/mcp/types";
 import {
   CARD_GALLERY_APP_URI,
   DECK_VIEWER_APP_URI,
+  MCP_APP_EXTENSION_ID,
   MCP_APP_PROTOCOL_VERSION,
   MCP_APP_RESOURCE_MIME_TYPE,
   MCP_APP_RESOURCE_URI_META_KEY,
@@ -475,8 +476,16 @@ describe("Catalog card filter helper", () => {
       },
     );
 
-    const result = res.result as { isError?: boolean; content: Array<{ text: string }> };
+    const result = res.result as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+      structuredContent?: { count: number; cards: Array<{ name: string }> };
+      _meta?: { ui?: { resourceUri?: string }; [key: string]: unknown };
+    };
     expect(result.isError).toBeUndefined();
+    expect(result._meta?.ui?.resourceUri).toBe(CARD_GALLERY_APP_URI);
+    expect(result._meta?.[MCP_APP_RESOURCE_URI_META_KEY]).toBe(CARD_GALLERY_APP_URI);
+    expect(result.structuredContent?.count).toBe(2);
     const payload = JSON.parse(result.content[0]!.text) as {
       count: number;
       cards: Array<{ name: string; imageUrl?: string; backCardImageUrl?: string; text?: string }>;
@@ -494,6 +503,32 @@ describe("Catalog card filter helper", () => {
 });
 
 describe("MCP Apps (SEP-1865) interactive card & deck UIs", () => {
+  test("advertises io.modelcontextprotocol/ui extension in initialize capabilities", async () => {
+    const response = await sendMcpRpc({
+      jsonrpc: "2.0",
+      id: 29,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25",
+        capabilities: {
+          extensions: {
+            [MCP_APP_EXTENSION_ID]: { mimeTypes: [MCP_APP_RESOURCE_MIME_TYPE] },
+          },
+        },
+        clientInfo: { name: "test-client", version: "1.0.0" },
+      },
+    });
+
+    const result = response.result as {
+      capabilities?: {
+        extensions?: Record<string, { mimeTypes?: string[] }>;
+      };
+    };
+    expect(result.capabilities?.extensions?.[MCP_APP_EXTENSION_ID]?.mimeTypes).toContain(
+      MCP_APP_RESOURCE_MIME_TYPE,
+    );
+  });
+
   test("attaches MCP App resourceUri metadata to visual tools only", async () => {
     const response = await sendMcpRpc({
       jsonrpc: "2.0",

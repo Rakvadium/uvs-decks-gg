@@ -32,8 +32,11 @@ export const gameSchema = z
   .optional()
   .describe('Game identifier ("uvs" for UniVersus or "cyberpunk" for Cyberpunk TCG). Defaults to "uvs".');
 
-export function jsonToolResult(data: unknown): CallToolResult {
-  return {
+export function jsonToolResult(
+  data: unknown,
+  meta?: Record<string, unknown>,
+): CallToolResult {
+  const result: CallToolResult = {
     content: [
       {
         type: "text",
@@ -41,6 +44,13 @@ export function jsonToolResult(data: unknown): CallToolResult {
       },
     ],
   };
+  if (meta) {
+    result._meta = meta;
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      result.structuredContent = data as Record<string, unknown>;
+    }
+  }
+  return result;
 }
 
 export function errorToolResult(
@@ -199,9 +209,13 @@ export function registerGatedTool<TShape extends z.ZodRawShape>(
           "content" in result &&
           Array.isArray((result as CallToolResult).content)
         ) {
-          return result as CallToolResult;
+          const callResult = result as CallToolResult;
+          if (_meta && !callResult.isError && !callResult._meta) {
+            return { ...callResult, _meta };
+          }
+          return callResult;
         }
-        return jsonToolResult(result);
+        return jsonToolResult(result, _meta);
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "An unexpected error occurred.";

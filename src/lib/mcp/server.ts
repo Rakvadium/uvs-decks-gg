@@ -8,6 +8,7 @@ import { registerDeckTools } from "./tools/decks";
 import { registerFeedbackTools } from "./tools/feedback";
 import { registerTeamTools } from "./tools/teams";
 import type { McpRequestContext } from "./types";
+import { MCP_APP_EXTENSION_ID, MCP_APP_RESOURCE_MIME_TYPE } from "./ui/apps";
 
 export const MCP_SERVER_NAME = "tcgdecks-gg";
 export const MCP_SERVER_VERSION = "1.0.0";
@@ -22,7 +23,12 @@ export function createTcgDecksMcpServer(ctx: McpRequestContext): McpServer {
       capabilities: {
         tools: {},
         resources: {},
-      },
+        extensions: {
+          [MCP_APP_EXTENSION_ID]: {
+            mimeTypes: [MCP_APP_RESOURCE_MIME_TYPE],
+          },
+        },
+      } as Record<string, unknown>,
       instructions: [
         "You are connected to TCGDecks.gg as an authenticated user.",
         "Free accounts have read-only access (including reading their own decks, stats, collection, teams, and catalog) plus feature_request / submit_feedback.",

@@ -1,5 +1,8 @@
 import { PUBLIC_R2_BASE_URL } from "../../../../convex/publicCardUrls";
 
+/** Official MCP Apps (SEP-1865) extension capability identifier. */
+export const MCP_APP_EXTENSION_ID = "io.modelcontextprotocol/ui";
+
 /** Official MCP Apps (SEP-1865) resource MIME type. */
 export const MCP_APP_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
 
@@ -25,6 +28,7 @@ export function buildMcpAppToolMeta(resourceUri: string): Record<string, unknown
   return {
     ui: {
       resourceUri,
+      visibility: ["model", "app"],
     },
     [MCP_APP_RESOURCE_URI_META_KEY]: resourceUri,
   };
@@ -536,7 +540,7 @@ function buildMcpAppBridgeScript(appName: string): string {
       var root = document.documentElement;
       var prev = root.style.height;
       root.style.height = "max-content";
-      var h = Math.ceil(root.getBoundingClientRect().height);
+      var h = Math.max(Math.ceil(root.getBoundingClientRect().height), 120);
       root.style.height = prev;
       var w = Math.ceil(window.innerWidth);
       if (w !== lastWidth || h !== lastHeight) {
@@ -763,7 +767,7 @@ function buildMcpAppBridgeScript(appName: string): string {
       method: "ui/initialize",
       params: {
         appInfo: { name: APP_NAME, version: "1.0.0" },
-        appCapabilities: {},
+        appCapabilities: { availableDisplayModes: ["inline"] },
         protocolVersion: PROTOCOL_VERSION
       }
     });
