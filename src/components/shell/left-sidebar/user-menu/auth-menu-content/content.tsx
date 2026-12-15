@@ -1,4 +1,4 @@
-import { LogOut, Settings } from "lucide-react";
+import { LogOut, Settings, Terminal } from "lucide-react";
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -28,6 +28,10 @@ export function LeftSidebarUserMenuContent() {
       <DropdownMenuItem onClick={() => navigateTo("/settings")}>
         <Settings />
         Settings
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => navigateTo("/billing")}>
+        <Terminal />
+        MCP &amp; Billing
       </DropdownMenuItem>
       <LeftSidebarAdminItems />
       <DropdownMenuSeparator />
