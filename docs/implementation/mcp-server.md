@@ -16,13 +16,13 @@ Public, stateless Streamable HTTP MCP server for `tcgdecks.gg` allowing AI clien
 - **Card Catalog Search:** [`src/lib/mcp/catalog-cache.ts`](../../src/lib/mcp/catalog-cache.ts) caches the static R2 catalog (`cardDataVersion.catalogUrl`) per warm serverless instance keyed by `version`, running [`src/lib/search-syntax.ts`](../../src/lib/search-syntax.ts) + structured UVS/Cyberpunk filters with automatic fallback to Convex queries when no static catalog URL is present.
 - **Missing-Feature Routing (`feature_request`):** [`convex/mcpFeatureRequests.ts`](../../convex/mcpFeatureRequests.ts) stores requests in `mcpFeatureRequests` (rate-limited to 5/day per user) and schedules `deliverToGrokBot` to notify via `GROK_BOT_WEBHOOK_URL` (optional signed JSON) or Resend email (`GROK_BOT_FEATURE_REQUEST_EMAIL` + `AUTH_RESEND_KEY`), sanitizing headers and delimiting untrusted user input.
 
-## Freemium Tier Boundary (41 Tools + 4 Resources)
+## Freemium Tier Boundary (42 Tools + 4 Resources)
 
 Every tool is registered through `registerGatedTool` ([`src/lib/mcp/types.ts`](../../src/lib/mcp/types.ts)) with an explicit `tier: "free" | "pro"`, OAuth scope (`mcp:read` vs `mcp:write`), and per-user rate limit ([`convex/rateLimit.ts`](../../convex/rateLimit.ts): 60 reads/min, 20 writes/min, 5 feature requests/day).
 
-- **Free Tier (Authenticated Read-Only + Feedback — 22 tools):**
+- **Free Tier (Authenticated Read-Only + Feedback — 23 tools):**
   - Account: `get_me`
-  - Catalog: `search_cards`, `get_card`, `list_characters`, `list_sets`, `list_formats`
+  - Catalog: `search_cards`, `get_card`, `get_cards` *(batch lookup up to 50 by IDs/names with direct public `imageUrl`)*, `list_characters`, `list_sets`, `list_formats`
   - Decks: `list_decks` (`mine`, `teams`, `public`, `tournament`, `user`), `get_deck` (hydrated cards + legality + curves + social stats), `export_deck`
   - Collection: `get_collection`
   - Teams: `list_my_teams`, `get_team_hub`, `list_team_announcements`, `list_team_events`, `list_team_chat`

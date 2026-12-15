@@ -1,6 +1,7 @@
 import type { ConvexHttpClient } from "convex/browser";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
+import { toPublicCardImageUrl } from "../../../convex/publicCardUrls";
 import type { GameId } from "@shared/games/types";
 import { applySearchSyntax } from "@/lib/search-syntax";
 import { cardMatchesRarityFilter } from "@/lib/universus/rarity";
@@ -14,7 +15,29 @@ interface CachedCatalog {
 }
 
 const CATALOG_CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_DECOMPRESSED_CATALOG_BYTES = 32 * 1024 * 1024;
 const catalogCache = new Map<GameId, CachedCatalog>();
+
+/** Decodes raw JSON or gzipped `.json.gz` bytes returned by R2 static catalogs. */
+export async function decodeCatalogBytes(buffer: ArrayBuffer): Promise<unknown> {
+  const bytes = new Uint8Array(buffer);
+  const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+  if (isGzip) {
+    const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const decompressed = await new Response(stream).arrayBuffer();
+    if (decompressed.byteLength > MAX_DECOMPRESSED_CATALOG_BYTES) {
+      throw new Error("Static catalog exceeds maximum decompressed size");
+    }
+    return JSON.parse(new TextDecoder("utf-8").decode(decompressed));
+  }
+  return JSON.parse(new TextDecoder("utf-8").decode(bytes));
+}
+
+export function withPublicCardImageUrl<T extends { imageUrl?: string }>(card: T): T {
+  const normalized = toPublicCardImageUrl(card.imageUrl);
+  if (normalized === card.imageUrl) return card;
+  return { ...card, imageUrl: normalized };
+}
 
 /**
  * Loads the prebuilt static card catalog from R2 (`cardDataVersion.catalogUrl`) into a
@@ -43,11 +66,9 @@ export async function loadCachedCatalog(
   }
 
   try {
-    const response = await fetch(versionInfo.catalogUrl, {
-      headers: { Accept: "application/json" },
-    });
+    const response = await fetch(versionInfo.catalogUrl);
     if (!response.ok) return null;
-    const raw = (await response.json()) as unknown;
+    const raw = await decodeCatalogBytes(await response.arrayBuffer());
     const cards = Array.isArray(raw)
       ? (raw as CardDoc[])
       : raw && typeof raw === "object" && Array.isArray((raw as { cards?: unknown }).cards)
@@ -70,6 +91,7 @@ export interface CompactCardSummary {
   _id: string;
   name: string;
   subname?: string;
+  imageUrl?: string;
   setCode?: string;
   setName?: string;
   collectorNumber?: string;
@@ -105,6 +127,8 @@ export function summarizeCard(card: CardDoc, includeText = false): CompactCardSu
     name: card.name,
   };
   if (card.subname) summary.subname = card.subname;
+  const publicImageUrl = toPublicCardImageUrl(card.imageUrl);
+  if (publicImageUrl) summary.imageUrl = publicImageUrl;
   if (card.setCode) summary.setCode = card.setCode;
   if (card.setName) summary.setName = card.setName;
   if (card.collectorNumber) summary.collectorNumber = card.collectorNumber;

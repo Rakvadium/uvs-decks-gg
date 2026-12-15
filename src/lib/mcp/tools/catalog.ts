@@ -3,10 +3,12 @@ import { z } from "zod";
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_GAME_ID } from "@shared/games/types";
+import { buildCardNameIndex, findCardByName } from "@shared/games/uvs/deck-text";
 import {
   filterCatalogCards,
   loadCachedCatalog,
   summarizeCard,
+  withPublicCardImageUrl,
 } from "../catalog-cache";
 import { gameSchema, registerGatedTool, type McpRequestContext } from "../types";
 
@@ -15,7 +17,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
     name: "search_cards",
     title: "Search Card Catalog",
     description:
-      "Searches released cards across UniVersus or Cyberpunk TCG using text/Scryfall-like syntax (see resource tcgdecks://search-syntax) and/or structured filters (type, rarity, setCode, symbols, keywords, difficulty, control, speed, damage, zones, color, cost, power, ram, tags). Returns compact card summaries.",
+      "Searches released cards across UniVersus or Cyberpunk TCG using text/Scryfall-like syntax (see resource tcgdecks://search-syntax) and/or structured filters (type, rarity, setCode, symbols, keywords, difficulty, control, speed, damage, zones, color, cost, power, ram, tags). Every returned card summary already includes its direct public HTTPS imageUrl (no need to call get_card per card for images).",
     tier: "free",
     inputSchema: {
       game: gameSchema,
@@ -170,12 +172,145 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
       );
 
       return {
-        card,
-        backCard,
-        frontCard,
+        card: withPublicCardImageUrl(card),
+        backCard: backCard ? withPublicCardImageUrl(backCard) : null,
+        frontCard: frontCard ? withPublicCardImageUrl(frontCard) : null,
         variants: variants.map((v) => summarizeCard(v, false)),
         legalities,
         textHistory,
+      };
+    },
+  });
+
+  registerGatedTool(server, ctx, {
+    name: "get_cards",
+    title: "Batch Fetch Multiple Cards & Image URLs",
+    description:
+      "Batch-fetches up to 50 cards in a single call by cardIds and/or card names, returning card details, ability text, and direct public HTTPS imageUrl links (including back-face imageUrl for transform cards). Use this instead of calling get_card in a loop.",
+    tier: "free",
+    inputSchema: {
+      game: gameSchema,
+      cardIds: z
+        .array(z.string().min(1))
+        .max(50)
+        .optional()
+        .describe("Up to 50 Convex card IDs to fetch in one call."),
+      names: z
+        .array(z.string().min(1))
+        .max(50)
+        .optional()
+        .describe("Up to 50 card names to resolve in one call (exact or punctuation-normalized)."),
+      includeText: z
+        .boolean()
+        .optional()
+        .describe("Include full ability text for each card (defaults to true)."),
+    },
+    handler: async (args, { convex }) => {
+      const game = args.game ?? DEFAULT_GAME_ID;
+      const includeText = args.includeText ?? true;
+      const cardIds = Array.from(new Set(args.cardIds ?? []));
+      const names = Array.from(new Set((args.names ?? []).map((n) => n.trim()).filter(Boolean)));
+
+      if (cardIds.length === 0 && names.length === 0) {
+        throw new Error("Provide at least one cardId in cardIds or one card name in names.");
+      }
+
+      const foundById = new Map<string, Doc<"cards">>();
+      const notFoundIds: string[] = [];
+      const notFoundNames: string[] = [];
+
+      const catalog = await loadCachedCatalog(convex, game);
+      const catalogById = catalog
+        ? new Map<string, Doc<"cards">>(catalog.map((c) => [String(c._id), c]))
+        : null;
+
+      if (cardIds.length > 0) {
+        if (catalogById) {
+          for (const id of cardIds) {
+            const match = catalogById.get(id);
+            if (match) foundById.set(String(match._id), match);
+            else notFoundIds.push(id);
+          }
+        } else {
+          const rows = await convex.query(api.cards.batchGetCardsByIds, {
+            game,
+            ids: cardIds as Id<"cards">[],
+          });
+          const rowMap = new Map<string, Doc<"cards">>(rows.map((r) => [String(r._id), r]));
+          for (const id of cardIds) {
+            const match = rowMap.get(id);
+            if (match) foundById.set(String(match._id), match);
+            else notFoundIds.push(id);
+          }
+        }
+      }
+
+      if (names.length > 0) {
+        if (catalog) {
+          const idx = buildCardNameIndex(catalog);
+          for (const name of names) {
+            const match = findCardByName(name, idx);
+            if (match) foundById.set(String(match._id), match);
+            else notFoundNames.push(name);
+          }
+        } else {
+          for (const name of names) {
+            const candidates = await convex.query(api.cards.searchCards, {
+              game,
+              query: name,
+              searchTier: "name",
+              limit: 10,
+            });
+            const localIdx = buildCardNameIndex(candidates);
+            const match = findCardByName(name, localIdx);
+            if (match) foundById.set(String(match._id), match);
+            else notFoundNames.push(name);
+          }
+        }
+      }
+
+      const foundCards = Array.from(foundById.values());
+      const backIds = Array.from(
+        new Set<Id<"cards">>(
+          foundCards
+            .map((c) => c.backCardId)
+            .filter((id): id is Id<"cards"> => Boolean(id)),
+        ),
+      );
+      const backCardMap = new Map<string, Doc<"cards">>();
+      if (backIds.length > 0) {
+        if (catalogById) {
+          for (const id of backIds) {
+            const back = catalogById.get(String(id));
+            if (back) backCardMap.set(String(id), back);
+          }
+        } else {
+          const backRows = await convex.query(api.cards.batchGetCardsByIds, {
+            game,
+            ids: backIds,
+          });
+          for (const back of backRows) {
+            backCardMap.set(String(back._id), back);
+          }
+        }
+      }
+
+      const cards = foundCards.map((card) => {
+        const summary = summarizeCard(card, includeText);
+        const back = card.backCardId ? backCardMap.get(String(card.backCardId)) : undefined;
+        const backSummary = back ? summarizeCard(back, includeText) : undefined;
+        return {
+          ...summary,
+          ...(backSummary?.imageUrl ? { backCardImageUrl: backSummary.imageUrl } : {}),
+        };
+      });
+
+      return {
+        game,
+        count: cards.length,
+        cards,
+        ...(notFoundIds.length > 0 ? { notFoundIds } : {}),
+        ...(notFoundNames.length > 0 ? { notFoundNames } : {}),
       };
     },
   });
