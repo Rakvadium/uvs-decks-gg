@@ -16,7 +16,7 @@ Public, stateless Streamable HTTP MCP server for `tcgdecks.gg` allowing AI clien
 - **Card Catalog Search:** [`src/lib/mcp/catalog-cache.ts`](../../src/lib/mcp/catalog-cache.ts) caches the static R2 catalog (`cardDataVersion.catalogUrl`) per warm serverless instance keyed by `version`, running [`src/lib/search-syntax.ts`](../../src/lib/search-syntax.ts) + structured UVS/Cyberpunk filters with automatic fallback to Convex queries when no static catalog URL is present.
 - **Missing-Feature Routing (`feature_request`):** [`convex/mcpFeatureRequests.ts`](../../convex/mcpFeatureRequests.ts) stores requests in `mcpFeatureRequests` (rate-limited to 5/day per user) and schedules `deliverToGrokBot` to notify via `GROK_BOT_WEBHOOK_URL` (optional signed JSON) or Resend email (`GROK_BOT_FEATURE_REQUEST_EMAIL` + `AUTH_RESEND_KEY`), sanitizing headers and delimiting untrusted user input.
 
-## Freemium Tier Boundary (42 Tools + 4 Resources)
+## Freemium Tier Boundary (42 Tools + 6 Resources)
 
 Every tool is registered through `registerGatedTool` ([`src/lib/mcp/types.ts`](../../src/lib/mcp/types.ts)) with an explicit `tier: "free" | "pro"`, OAuth scope (`mcp:read` vs `mcp:write`), and per-user rate limit ([`convex/rateLimit.ts`](../../convex/rateLimit.ts): 60 reads/min, 20 writes/min, 5 feature requests/day).
 
@@ -35,7 +35,10 @@ Every tool is registered through `registerGatedTool` ([`src/lib/mcp/types.ts`](.
   - Teams: `manage_team`, `manage_team_invites`, `manage_team_announcement`, `manage_team_event`, `send_team_chat_message`, `manage_team_chat_message`
   - Community & Social: `social_actions`, `manage_tier_list`
 - **MCP Resources ([`src/lib/mcp/resources.ts`](../../src/lib/mcp/resources.ts)):**
-  - `tcgdecks://games`, `tcgdecks://search-syntax`, `tcgdecks://appearance-options`, `tcgdecks://deck/{game}/{deckId}`
+  - Data: `tcgdecks://games`, `tcgdecks://search-syntax`, `tcgdecks://appearance-options`, `tcgdecks://deck/{game}/{deckId}`
+  - MCP Apps UI Views ([`src/lib/mcp/ui/apps.ts`](../../src/lib/mcp/ui/apps.ts), `text/html;profile=mcp-app`, allowlisting R2 card art in `_meta.ui.csp.resourceDomains`):
+    - `ui://tcgdecks/card-gallery.html` — linked from `search_cards`, `get_cards`, `get_card`, `list_characters`, and `get_collection`
+    - `ui://tcgdecks/deck-viewer.html` — linked from `get_deck`
 
 When a Free user calls a Pro tool, the server returns `PRO_SUBSCRIPTION_REQUIRED` with `upgradeUrl` pointing to `/billing` and instructs the client not to file a `feature_request`.
 

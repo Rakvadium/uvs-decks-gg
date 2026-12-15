@@ -14,6 +14,14 @@ import {
 } from "../src/lib/mcp/catalog-cache";
 import { createTcgDecksMcpServer } from "../src/lib/mcp/server";
 import type { McpRequestContext } from "../src/lib/mcp/types";
+import {
+  CARD_GALLERY_APP_URI,
+  DECK_VIEWER_APP_URI,
+  MCP_APP_PROTOCOL_VERSION,
+  MCP_APP_RESOURCE_MIME_TYPE,
+  MCP_APP_RESOURCE_URI_META_KEY,
+} from "../src/lib/mcp/ui/apps";
+import { PUBLIC_R2_BASE_URL } from "../convex/publicCardUrls";
 
 interface RpcCallOptions {
   plan?: "free" | "pro";
@@ -482,5 +490,115 @@ describe("Catalog card filter helper", () => {
       "https://pub-53d81abf7a7f442a90c9383c1e7bdc60.r2.dev/cards/SET1/001-back.webp",
     );
     expect(payload.cards[1]?.imageUrl).toBe("https://cdn.example.com/ice.webp");
+  });
+});
+
+describe("MCP Apps (SEP-1865) interactive card & deck UIs", () => {
+  test("attaches MCP App resourceUri metadata to visual tools only", async () => {
+    const response = await sendMcpRpc({
+      jsonrpc: "2.0",
+      id: 30,
+      method: "tools/list",
+      params: {},
+    });
+
+    const tools = (
+      response.result as {
+        tools: Array<{
+          name: string;
+          _meta?: { ui?: { resourceUri?: string }; [key: string]: unknown };
+        }>;
+      }
+    ).tools;
+
+    const byName = new Map(tools.map((t) => [t.name, t]));
+
+    for (const toolName of [
+      "search_cards",
+      "get_cards",
+      "get_card",
+      "list_characters",
+      "get_collection",
+    ]) {
+      const tool = byName.get(toolName);
+      expect(tool?._meta?.ui?.resourceUri).toBe(CARD_GALLERY_APP_URI);
+      expect(tool?._meta?.[MCP_APP_RESOURCE_URI_META_KEY]).toBe(CARD_GALLERY_APP_URI);
+    }
+
+    const getDeck = byName.get("get_deck");
+    expect(getDeck?._meta?.ui?.resourceUri).toBe(DECK_VIEWER_APP_URI);
+    expect(getDeck?._meta?.[MCP_APP_RESOURCE_URI_META_KEY]).toBe(DECK_VIEWER_APP_URI);
+
+    // Non-visual tools should not declare an MCP App UI resource.
+    expect(byName.get("get_me")?._meta).toBeUndefined();
+    expect(byName.get("list_sets")?._meta).toBeUndefined();
+  });
+
+  test("lists and serves MCP App ui:// resources with R2 image CSP and valid inline JS", async () => {
+    const listRes = await sendMcpRpc({
+      jsonrpc: "2.0",
+      id: 31,
+      method: "resources/list",
+      params: {},
+    });
+
+    const resources = (
+      listRes.result as {
+        resources: Array<{
+          uri: string;
+          mimeType?: string;
+          _meta?: { ui?: { csp?: { resourceDomains?: string[] }; prefersBorder?: boolean } };
+        }>;
+      }
+    ).resources;
+
+    for (const uri of [CARD_GALLERY_APP_URI, DECK_VIEWER_APP_URI]) {
+      const listed = resources.find((r) => r.uri === uri);
+      expect(listed).toBeDefined();
+      expect(listed?.mimeType).toBe(MCP_APP_RESOURCE_MIME_TYPE);
+      expect(listed?._meta?.ui?.csp?.resourceDomains).toContain(PUBLIC_R2_BASE_URL);
+      expect(listed?._meta?.ui?.prefersBorder).toBe(true);
+
+      const readRes = await sendMcpRpc({
+        jsonrpc: "2.0",
+        id: 32,
+        method: "resources/read",
+        params: { uri },
+      });
+
+      const contents = (
+        readRes.result as {
+          contents: Array<{
+            uri: string;
+            mimeType?: string;
+            text?: string;
+            _meta?: { ui?: { csp?: { resourceDomains?: string[] }; prefersBorder?: boolean } };
+          }>;
+        }
+      ).contents;
+
+      const item = contents[0];
+      expect(item?.uri).toBe(uri);
+      expect(item?.mimeType).toBe(MCP_APP_RESOURCE_MIME_TYPE);
+      expect(item?._meta?.ui?.csp?.resourceDomains).toContain(PUBLIC_R2_BASE_URL);
+
+      const html = item?.text ?? "";
+      expect(html).toContain("<!DOCTYPE html>");
+      expect(html).toContain("ui/initialize");
+      expect(html).toContain(MCP_APP_PROTOCOL_VERSION);
+      expect(html).toContain("ui/notifications/initialized");
+      expect(html).toContain("ui/notifications/tool-result");
+      expect(html).toContain("ui/notifications/size-changed");
+      expect(html).toContain(PUBLIC_R2_BASE_URL);
+
+      // Verify every inline <script> block parses cleanly as valid JavaScript.
+      const scriptBlocks = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g)).map(
+        (m) => m[1] ?? "",
+      );
+      expect(scriptBlocks.length).toBeGreaterThanOrEqual(2);
+      for (const script of scriptBlocks) {
+        expect(() => new Function(script)).not.toThrow();
+      }
+    }
   });
 });

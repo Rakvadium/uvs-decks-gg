@@ -9,6 +9,14 @@ import {
   COLOR_PRESET_VALUES,
 } from "@/lib/theme/appearance-types";
 import { checkToolAccess, type McpRequestContext } from "./types";
+import {
+  buildMcpAppResourceMeta,
+  CARD_GALLERY_APP_URI,
+  DECK_VIEWER_APP_URI,
+  MCP_APP_RESOURCE_MIME_TYPE,
+  renderCardGalleryAppHtml,
+  renderDeckViewerAppHtml,
+} from "./ui/apps";
 
 export function registerMcpResources(server: McpServer, ctx: McpRequestContext): void {
   server.registerResource(
@@ -134,5 +142,51 @@ export function registerMcpResources(server: McpServer, ctx: McpRequestContext):
         ],
       };
     },
+  );
+
+  const appResourceMeta = buildMcpAppResourceMeta();
+
+  server.registerResource(
+    "card-gallery-ui",
+    CARD_GALLERY_APP_URI,
+    {
+      title: "TCGDecks.gg Card Gallery UI",
+      description:
+        "Interactive MCP App view for rendering card art grids, inspect panels, and transform faces from search_cards, get_cards, get_card, list_characters, and get_collection.",
+      mimeType: MCP_APP_RESOURCE_MIME_TYPE,
+      _meta: appResourceMeta,
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: MCP_APP_RESOURCE_MIME_TYPE,
+          text: renderCardGalleryAppHtml(),
+          _meta: appResourceMeta,
+        },
+      ],
+    }),
+  );
+
+  server.registerResource(
+    "deck-viewer-ui",
+    DECK_VIEWER_APP_URI,
+    {
+      title: "TCGDecks.gg Deck Viewer UI",
+      description:
+        "Interactive MCP App view for rendering hydrated decks with card art, setup character/legends, legality badges, and section tabs from get_deck.",
+      mimeType: MCP_APP_RESOURCE_MIME_TYPE,
+      _meta: appResourceMeta,
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: MCP_APP_RESOURCE_MIME_TYPE,
+          text: renderDeckViewerAppHtml(),
+          _meta: appResourceMeta,
+        },
+      ],
+    }),
   );
 }
