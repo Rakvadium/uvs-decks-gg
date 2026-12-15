@@ -11,6 +11,7 @@ import {
   withPublicCardImageUrl,
 } from "../catalog-cache";
 import { gameSchema, registerGatedTool, type McpRequestContext } from "../types";
+import { CARD_GALLERY_APP_URI } from "../ui/apps";
 
 export function registerCatalogTools(server: McpServer, ctx: McpRequestContext): void {
   registerGatedTool(server, ctx, {
@@ -19,6 +20,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
     description:
       "Searches released cards across UniVersus or Cyberpunk TCG using text/Scryfall-like syntax (see resource tcgdecks://search-syntax) and/or structured filters (type, rarity, setCode, symbols, keywords, difficulty, control, speed, damage, zones, color, cost, power, ram, tags). Every returned card summary already includes its direct public HTTPS imageUrl (no need to call get_card per card for images).",
     tier: "free",
+    uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       query: z
@@ -128,6 +130,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
     description:
       "Fetches complete details for a single card including ability text, transform back/front face, alt-art variants, format legalities, and errata/text history.",
     tier: "free",
+    uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       cardId: z.string().min(1).describe("Convex card ID."),
@@ -188,6 +191,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
     description:
       "Batch-fetches up to 50 cards in a single call by cardIds and/or card names, returning card details, ability text, and direct public HTTPS imageUrl links (including back-face imageUrl for transform cards). Use this instead of calling get_card in a loop.",
     tier: "free",
+    uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       cardIds: z
@@ -321,6 +325,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
     description:
       "Lists or searches playable Characters (UniVersus) or Legends (Cyberpunk TCG) for deckbuilding.",
     tier: "free",
+    uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       search: z.string().optional().describe("Optional name search filter."),

@@ -6,6 +6,7 @@ import { DEFAULT_GAME_ID } from "@shared/games/types";
 import { getSharedGameModule } from "@shared/games/registry";
 import { summarizeCard } from "../catalog-cache";
 import { gameSchema, registerGatedTool, type McpRequestContext } from "../types";
+import { CARD_GALLERY_APP_URI } from "../ui/apps";
 
 export function registerCollectionTools(server: McpServer, ctx: McpRequestContext): void {
   registerGatedTool(server, ctx, {
@@ -14,6 +15,7 @@ export function registerCollectionTools(server: McpServer, ctx: McpRequestContex
     description:
       "Lists cards in the signed-in user's personal collection (with optional search/rarity/set filters) plus summary statistics.",
     tier: "free",
+    uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       search: z.string().optional().describe("Filter owned cards by name."),

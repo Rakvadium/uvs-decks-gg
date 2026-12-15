@@ -7,6 +7,7 @@ import type { McpEntitlement } from "../../../convex/validators";
 import { GAME_IDS, type GameId } from "@shared/games/types";
 import { scopeIncludes, type McpOAuthScope } from "@shared/mcp-oauth";
 import { consumeMcpRateLimit } from "./oauth-server";
+import { buildMcpAppToolMeta } from "./ui/apps";
 
 export type McpToolTier = "free" | "pro";
 export type McpToolRateKind = "read" | "write" | "feature_request";
@@ -136,6 +137,8 @@ export interface ToolRegistrationOptions<TShape extends z.ZodRawShape> {
   tier: McpToolTier;
   rateKind?: McpToolRateKind;
   annotations?: ToolAnnotations;
+  /** Optional MCP App `ui://` resource URI rendered by hosts that support SEP-1865. */
+  uiResourceUri?: string;
   inputSchema: TShape;
   handler: (
     args: z.infer<z.ZodObject<TShape>>,
@@ -164,6 +167,10 @@ export function registerGatedTool<TShape extends z.ZodRawShape>(
 
   const inputSchema = options.inputSchema as unknown as Record<string, z.ZodType>;
 
+  const _meta = options.uiResourceUri
+    ? buildMcpAppToolMeta(options.uiResourceUri)
+    : undefined;
+
   server.registerTool(
     options.name,
     {
@@ -171,6 +178,7 @@ export function registerGatedTool<TShape extends z.ZodRawShape>(
       description: options.description,
       inputSchema,
       annotations,
+      ...(_meta ? { _meta } : {}),
     },
     async (rawArgs: Record<string, unknown>): Promise<CallToolResult> => {
       const blocked = await checkToolAccess(ctx, {
