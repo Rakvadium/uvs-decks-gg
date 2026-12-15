@@ -7,7 +7,11 @@ import {
   buildGrokBotFeatureRequestEmail,
   sanitizeHeaderLine,
 } from "../convex/lib/featureRequestFormat";
-import { filterCatalogCards } from "../src/lib/mcp/catalog-cache";
+import {
+  decodeCatalogBytes,
+  filterCatalogCards,
+  summarizeCard,
+} from "../src/lib/mcp/catalog-cache";
 import { createTcgDecksMcpServer } from "../src/lib/mcp/server";
 import type { McpRequestContext } from "../src/lib/mcp/types";
 
@@ -72,7 +76,7 @@ async function sendMcpRpc(
 }
 
 describe("TCGDecks MCP Server protocol & gating", () => {
-  test("lists all 41 registered tools with unique names and annotations", async () => {
+  test("lists all 42 registered tools with unique names and annotations", async () => {
     const response = await sendMcpRpc({
       jsonrpc: "2.0",
       id: 1,
@@ -83,13 +87,14 @@ describe("TCGDecks MCP Server protocol & gating", () => {
     const result = response.result as {
       tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>;
     };
-    expect(result.tools.length).toBe(41);
+    expect(result.tools.length).toBe(42);
 
     const names = result.tools.map((t) => t.name);
-    expect(new Set(names).size).toBe(41);
+    expect(new Set(names).size).toBe(42);
     expect(names).toContain("list_decks");
     expect(names).toContain("get_deck");
     expect(names).toContain("search_cards");
+    expect(names).toContain("get_cards");
     expect(names).toContain("set_appearance");
     expect(names).toContain("get_team_hub");
     expect(names).toContain("feature_request");
@@ -380,5 +385,102 @@ describe("Catalog card filter helper", () => {
       includeBackFaces: true,
     });
     expect(withBack.length).toBe(2);
+  });
+
+  test("summarizeCard includes normalized public HTTPS imageUrl", () => {
+    const withKey = summarizeCard({
+      _id: "c10" as Id<"cards">,
+      _creationTime: 1,
+      name: "Card With Key",
+      imageUrl: "SET1/001.webp",
+    } as Doc<"cards">);
+    expect(withKey.imageUrl).toBe(
+      "https://pub-53d81abf7a7f442a90c9383c1e7bdc60.r2.dev/cards/SET1/001.webp",
+    );
+
+    const withFullUrl = summarizeCard({
+      _id: "c11" as Id<"cards">,
+      _creationTime: 1,
+      name: "Card With URL",
+      imageUrl: "https://cdn.example.com/card.webp",
+    } as Doc<"cards">);
+    expect(withFullUrl.imageUrl).toBe("https://cdn.example.com/card.webp");
+  });
+
+  test("decodeCatalogBytes decodes both plain JSON and gzipped .json.gz catalogs", async () => {
+    const sample = { schemaVersion: 1, version: 3, cards: [{ _id: "c1", name: "Test" }] };
+    const plainBytes = new TextEncoder().encode(JSON.stringify(sample));
+    expect(await decodeCatalogBytes(plainBytes.buffer)).toEqual(sample);
+
+    const gzipStream = new Blob([plainBytes]).stream().pipeThrough(new CompressionStream("gzip"));
+    const gzipped = await new Response(gzipStream).arrayBuffer();
+    expect(await decodeCatalogBytes(gzipped)).toEqual(sample);
+  });
+
+  test("get_cards batch-fetches multiple cards with normalized imageUrl and backCardImageUrl", async () => {
+    let batchCallCount = 0;
+    const res = await sendMcpRpc(
+      {
+        jsonrpc: "2.0",
+        id: 20,
+        method: "tools/call",
+        params: {
+          name: "get_cards",
+          arguments: { cardIds: ["c1", "c2"] },
+        },
+      },
+      {
+        plan: "free",
+        mockConvex: {
+          query: async (_ref, args?: Record<string, unknown>) => {
+            if (args && "ids" in args) {
+              batchCallCount += 1;
+              const ids = args.ids as string[];
+              if (ids.includes("c1_back")) {
+                return [
+                  {
+                    _id: "c1_back",
+                    name: "Flip Back",
+                    imageUrl: "SET1/001-back.webp",
+                  },
+                ] as unknown as never;
+              }
+              return [
+                {
+                  _id: "c1",
+                  name: "Blazing Strike",
+                  imageUrl: "SET1/001.webp",
+                  backCardId: "c1_back",
+                  text: "Enhance: +2 damage.",
+                },
+                {
+                  _id: "c2",
+                  name: "Ice Wall",
+                  imageUrl: "https://cdn.example.com/ice.webp",
+                },
+              ] as unknown as never;
+            }
+            // getCardDataVersion returns null (fallback to Convex batch query)
+            return null as unknown as never;
+          },
+        },
+      },
+    );
+
+    const result = res.result as { isError?: boolean; content: Array<{ text: string }> };
+    expect(result.isError).toBeUndefined();
+    const payload = JSON.parse(result.content[0]!.text) as {
+      count: number;
+      cards: Array<{ name: string; imageUrl?: string; backCardImageUrl?: string; text?: string }>;
+    };
+    expect(batchCallCount).toBe(2); // 1 batch for cards + 1 batch for back faces
+    expect(payload.count).toBe(2);
+    expect(payload.cards[0]?.imageUrl).toBe(
+      "https://pub-53d81abf7a7f442a90c9383c1e7bdc60.r2.dev/cards/SET1/001.webp",
+    );
+    expect(payload.cards[0]?.backCardImageUrl).toBe(
+      "https://pub-53d81abf7a7f442a90c9383c1e7bdc60.r2.dev/cards/SET1/001-back.webp",
+    );
+    expect(payload.cards[1]?.imageUrl).toBe("https://cdn.example.com/ice.webp");
   });
 });

@@ -28,6 +28,7 @@ export function createTcgDecksMcpServer(ctx: McpRequestContext): McpServer {
         "Free accounts have read-only access (including reading their own decks, stats, collection, teams, and catalog) plus feature_request / submit_feedback.",
         "Pro accounts unlock all write tools (deck editing/creation/import, live app theming, collection updates, team actions, and social actions).",
         "If a write tool returns PRO_SUBSCRIPTION_REQUIRED, inform the user they can upgrade at /billing and NEVER call feature_request for paywalled features.",
+        "Card objects returned by search_cards, list_characters, get_deck, get_collection, get_card, and get_cards already include direct public HTTPS imageUrl links—use get_cards for batch lookups by cardIds or names instead of calling get_card in a loop.",
         "Only call feature_request when the user asks for a genuine capability that TCGDecks.gg does not currently support for any user.",
       ].join(" "),
     },
