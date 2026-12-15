@@ -183,8 +183,8 @@ export default async function mcpOauthBilling({
   // 7. Live MCP calls on Free tier.
   const listRes = await callMcp("tools/list", {}, tokens.access_token);
   const toolList = (listRes.body.result as { tools: Array<{ name: string }> }).tools;
-  if (toolList.length !== 41) {
-    throw new Error(`Expected 41 tools from live /api/mcp, got ${toolList.length}`);
+  if (toolList.length !== 42) {
+    throw new Error(`Expected 42 tools from live /api/mcp, got ${toolList.length}`);
   }
   log(`8. live /api/mcp tools/list returned ${toolList.length} tools`);
 
