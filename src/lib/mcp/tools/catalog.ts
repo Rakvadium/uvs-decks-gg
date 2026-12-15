@@ -56,7 +56,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
       includeText: z
         .boolean()
         .optional()
-        .describe("Include full ability text in each search result (defaults to false)."),
+        .describe("Include full ability text in each search result (defaults to true so you can evaluate real card synergy)."),
       includeBackFaces: z.boolean().optional().describe("Include back faces of transform cards."),
       limit: z.number().int().min(1).max(50).optional().describe("Max cards to return (default 25, max 50)."),
       offset: z.number().int().min(0).optional().describe("Offset for pagination (default 0)."),
@@ -65,13 +65,14 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
       const game = args.game ?? DEFAULT_GAME_ID;
       const limit = args.limit ?? 25;
       const offset = args.offset ?? 0;
+      const includeText = args.includeText ?? true;
 
       const catalog = await loadCachedCatalog(convex, game);
       if (catalog) {
         const matched = filterCatalogCards(catalog, args);
         const page = matched
           .slice(offset, offset + limit)
-          .map((card) => summarizeCard(card, Boolean(args.includeText)));
+          .map((card) => summarizeCard(card, includeText));
         return {
           game,
           source: "catalog",
@@ -109,7 +110,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
       const filtered = filterCatalogCards(rows, args);
       const sliced = filtered
         .slice(offset, offset + limit)
-        .map((card) => summarizeCard(card, Boolean(args.includeText)));
+        .map((card) => summarizeCard(card, includeText));
 
       return {
         game,

@@ -263,11 +263,11 @@ export function registerDeckTools(server: McpServer, ctx: McpRequestContext): vo
       includeCardText: z
         .boolean()
         .optional()
-        .describe("Include full ability text for each card (default false to keep output compact)."),
+        .describe("Include full ability text for each card (defaults to true so you can read character and card synergies)."),
     },
     handler: async (args, reqCtx) => {
       const game = args.game ?? DEFAULT_GAME_ID;
-      return await loadHydratedDeck(reqCtx, game, args.deckId, Boolean(args.includeCardText));
+      return await loadHydratedDeck(reqCtx, game, args.deckId, args.includeCardText ?? true);
     },
   });
 

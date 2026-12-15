@@ -658,6 +658,51 @@ describe("MCP Apps (SEP-1865) interactive card & deck UIs", () => {
     expect(result.structuredContent?.stats.typeDistribution.Foundation).toBe(4);
   });
 
+  test("search_cards includes full card ability text by default for synergy evaluation", async () => {
+    const res = await sendMcpRpc(
+      {
+        jsonrpc: "2.0",
+        id: 36,
+        method: "tools/call",
+        params: {
+          name: "search_cards",
+          arguments: { query: "Blazing" },
+        },
+      },
+      {
+        plan: "free",
+        mockConvex: {
+          query: async (_ref, args?: Record<string, unknown>) => {
+            if (args && "query" in args) {
+              return [
+                {
+                  _id: "c1",
+                  name: "Blazing Strike",
+                  type: "Attack",
+                  symbols: "Fire",
+                  text: "Enhance: If your rival is at 10 or less health, this attack gets +3 damage.",
+                },
+              ] as unknown as never;
+            }
+            return null as unknown as never;
+          },
+        },
+      },
+    );
+
+    const result = res.result as {
+      isError?: boolean;
+      _meta?: unknown;
+      content: Array<{ text: string }>;
+    };
+    expect(result.isError).toBeUndefined();
+    expect(result._meta).toBeUndefined();
+    const payload = JSON.parse(result.content[0]!.text) as {
+      cards: Array<{ name: string; text?: string }>;
+    };
+    expect(payload.cards[0]?.text).toContain("+3 damage");
+  });
+
   test("lists and serves MCP App ui:// resources with R2 image CSP and valid inline JS", async () => {
     const listRes = await sendMcpRpc({
       jsonrpc: "2.0",
