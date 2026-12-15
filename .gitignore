@@ -51,6 +51,7 @@ next-env.d.ts
 !/scripts/design-codemod/
 !/scripts/dev.ts
 !/scripts/local-seed.ts
+!/scripts/test-case.ts
 !/scripts/worktree-setup/
 /scripts/ocr-calibration/*
 !/scripts/ocr-calibration/fixtures.json
@@ -59,3 +60,5 @@ next-env.d.ts
 
 # verify-uvs skill: pid files, logs, evidence
 /.verify-uvs/
+
+/.agents/skills/verify-uvs-decks-gg/artifacts/

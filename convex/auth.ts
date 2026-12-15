@@ -13,7 +13,9 @@ import {
   isValidHandoffState,
 } from "../shared/auth-handoff";
 import { isAllowedHandoffOrigin } from "../shared/hosts";
+import { hashOAuthSecret, MCP_BRIDGE_PROVIDER_ID } from "../shared/mcp-oauth";
 import { validateUsername } from "../shared/username";
+import { verifyMcpInternalSecret } from "./lib/mcpInternalAuth";
 
 const SignUpProfileSchema = z.object({
   email: z.string().email("Invalid email format"),
@@ -83,6 +85,26 @@ const handoffProvider = ConvexCredentials({
   },
 });
 
+/**
+ * Server-only bridge for the remote MCP server (`src/app/api/mcp`): validates
+ * `MCP_INTERNAL_SECRET` + a live OAuth access token and mints a short-lived Convex Auth JWT
+ * for that user so MCP tool calls inherit all native `getAuthUserId(ctx)` permission checks.
+ */
+const mcpBridgeProvider = ConvexCredentials({
+  id: MCP_BRIDGE_PROVIDER_ID,
+  authorize: async (params, ctx) => {
+    const { accessToken, secret } = params;
+    if (!verifyMcpInternalSecret(secret) || typeof accessToken !== "string" || !accessToken) {
+      return null;
+    }
+    const accessTokenHash = await hashOAuthSecret(accessToken);
+    const userId = await ctx.runQuery(internal.mcpOAuth.verifyAccessTokenForBridge, {
+      accessTokenHash,
+    });
+    return userId ? { userId } : null;
+  },
+});
+
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
-  providers: [passwordProvider, handoffProvider],
+  providers: [passwordProvider, handoffProvider, mcpBridgeProvider],
 });

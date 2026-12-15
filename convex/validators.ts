@@ -896,3 +896,67 @@ export const userFeedbackKindValidator = v.union(
   v.literal("enhancement"),
   v.literal("other"),
 );
+
+export const subscriptionPlanValidator = v.union(
+  v.literal("free"),
+  v.literal("pro"),
+);
+
+export type SubscriptionPlan = Infer<typeof subscriptionPlanValidator>;
+
+export const subscriptionStatusValidator = v.union(
+  v.literal("active"),
+  v.literal("trialing"),
+  v.literal("past_due"),
+  v.literal("canceled"),
+  v.literal("incomplete"),
+  v.literal("unpaid"),
+  v.literal("paused"),
+);
+
+export type SubscriptionStatus = Infer<typeof subscriptionStatusValidator>;
+
+export const entitlementOverrideValidator = v.union(
+  v.literal("pro"),
+  v.literal("none"),
+);
+
+export type EntitlementOverride = Infer<typeof entitlementOverrideValidator>;
+
+export const mcpEntitlementSourceValidator = v.union(
+  v.literal("override"),
+  v.literal("stripe"),
+  v.literal("free"),
+);
+
+export const mcpEntitlementValidator = v.object({
+  effectivePlan: subscriptionPlanValidator,
+  canUseMcpRead: v.boolean(),
+  canUseMcpWrite: v.boolean(),
+  source: mcpEntitlementSourceValidator,
+  status: v.optional(subscriptionStatusValidator),
+  currentPeriodEnd: v.optional(v.number()),
+  cancelAtPeriodEnd: v.boolean(),
+  entitlementOverride: v.optional(entitlementOverrideValidator),
+  overrideReason: v.optional(v.string()),
+  upgradeRequiredReason: v.optional(v.string()),
+});
+
+export type McpEntitlement = Infer<typeof mcpEntitlementValidator>;
+
+export const mcpFeatureRequestCategoryValidator = v.union(
+  v.literal("deck_builder"),
+  v.literal("card_search"),
+  v.literal("stats"),
+  v.literal("teams"),
+  v.literal("collection"),
+  v.literal("theming"),
+  v.literal("other"),
+);
+
+export const mcpFeatureRequestDeliveryStatusValidator = v.union(
+  v.literal("pending"),
+  v.literal("sent"),
+  v.literal("failed"),
+  v.literal("skipped"),
+);

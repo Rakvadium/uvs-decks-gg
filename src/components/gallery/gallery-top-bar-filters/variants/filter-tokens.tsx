@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useEffect, useRef } from "react";
 import { FilterX, X } from "lucide-react";
 import { useGalleryFilterDialogContext } from "@/components/gallery/filter-dialog/context";
 import { floatingIslandRingClassName } from "@/components/shell/floating-island";
@@ -211,9 +212,30 @@ export function FilterTokens({
   const { openFilterPanel } = useGalleryTopBarFiltersContext();
   const { actions } = useGalleryFilterDialogContext();
   const hasActiveToken = tokens.some((token) => token.active);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const maxScroll = row.scrollWidth - row.clientWidth;
+      if (maxScroll <= 0) return;
+      const atStart = row.scrollLeft <= 0 && event.deltaY < 0;
+      const atEnd = row.scrollLeft >= maxScroll - 1 && event.deltaY > 0;
+      if (atStart || atEnd) return;
+      event.preventDefault();
+      row.scrollLeft += event.deltaY;
+    };
+
+    row.addEventListener("wheel", handleWheel, { passive: false });
+    return () => row.removeEventListener("wheel", handleWheel);
+  }, []);
 
   return (
     <div
+      ref={rowRef}
       className={cn(
         "flex w-full min-w-0 flex-nowrap items-center gap-1.5 scroll-row",
         centered && "[justify-content:safe_center]",

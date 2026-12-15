@@ -1,6 +1,6 @@
-import { RateLimiter, MINUTE } from "@convex-dev/rate-limiter";
+import { RateLimiter, MINUTE, DAY } from "@convex-dev/rate-limiter";
 import { components } from "./_generated/api";
-import { mutation } from "./_generated/server";
+import { internalMutation, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
@@ -16,6 +16,50 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
     rate: 4,
     period: MINUTE,
     capacity: 2,
+  },
+  mcpReadPerUser: {
+    kind: "token bucket",
+    rate: 60,
+    period: MINUTE,
+    capacity: 30,
+  },
+  mcpWritePerUser: {
+    kind: "token bucket",
+    rate: 20,
+    period: MINUTE,
+    capacity: 10,
+  },
+  mcpFeatureRequestPerUser: {
+    kind: "fixed window",
+    rate: 5,
+    period: DAY,
+  },
+});
+
+export const consumeMcpRateLimit = internalMutation({
+  args: {
+    kind: v.union(v.literal("read"), v.literal("write"), v.literal("feature_request")),
+    userId: v.id("users"),
+  },
+  returns: v.object({
+    ok: v.boolean(),
+    retryAfterMs: v.optional(v.number()),
+  }),
+  handler: async (ctx, args) => {
+    const limitName =
+      args.kind === "read"
+        ? "mcpReadPerUser"
+        : args.kind === "write"
+          ? "mcpWritePerUser"
+          : "mcpFeatureRequestPerUser";
+    const status = await rateLimiter.limit(ctx, limitName, {
+      key: args.userId,
+      throws: false,
+    });
+    return {
+      ok: status.ok,
+      retryAfterMs: status.ok ? undefined : status.retryAfter,
+    };
   },
 });
 

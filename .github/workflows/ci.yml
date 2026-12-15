@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   check:
+    name: Checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -40,10 +41,11 @@ jobs:
       - name: Lint
         run: bun run lint
 
-  # Pattern-based scan for well-known token formats. On pull_request events the
-  # action scans only the PR's commits, so the old leak in history doesn't fail it.
+      - name: Build
+        run: bun run build
+
   gitleaks:
-    if: github.event_name == 'pull_request'
+    name: Secret scan
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
