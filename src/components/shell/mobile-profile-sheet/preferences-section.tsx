@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { COLOR_SCHEMES } from "@/lib/theme";
-import { Check, ChevronRight, Moon, Palette, Settings, Sun } from "lucide-react";
+import { Check, ChevronRight, Moon, Palette, Settings, Sun, Terminal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -86,6 +86,12 @@ export function MobileProfilePreferencesSection() {
           <span className="flex-1 font-medium">Settings</span>
           <ChevronRight className="size-4 text-muted-foreground/70" aria-hidden />
         </button>
+
+        <Link href="/billing" onClick={closeSheet} className={MOBILE_INSET_ROW}>
+          <Terminal className="size-5 text-muted-foreground" aria-hidden />
+          <span className="flex-1 font-medium">MCP &amp; Billing</span>
+          <ChevronRight className="size-4 text-muted-foreground/70" aria-hidden />
+        </Link>
       </div>
 
       <div className={cn(MOBILE_INSET_GROUP, MOBILE_INSET_DIVIDER, "mt-5")}>
