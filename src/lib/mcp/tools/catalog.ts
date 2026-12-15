@@ -4,6 +4,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_GAME_ID } from "@shared/games/types";
 import { buildCardNameIndex, findCardByName } from "@shared/games/uvs/deck-text";
+import { normalizeDeckSetup } from "@shared/games/uvs/setup";
 import {
   filterCatalogCards,
   loadCachedCatalog,
@@ -18,9 +19,8 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
     name: "search_cards",
     title: "Search Card Catalog",
     description:
-      "Searches released cards across UniVersus or Cyberpunk TCG using text/Scryfall-like syntax (see resource tcgdecks://search-syntax) and/or structured filters (type, rarity, setCode, symbols, keywords, difficulty, control, speed, damage, zones, color, cost, power, ram, tags). Every returned card summary already includes its direct public HTTPS imageUrl (no need to call get_card per card for images).",
+      "Searches released cards across UniVersus or Cyberpunk TCG using text/Scryfall-like syntax (see resource tcgdecks://search-syntax) and/or structured filters (type, rarity, setCode, symbols, keywords, difficulty, control, speed, damage, zones, color, cost, power, ram, tags). Silent research tool (does not open a UI widget)—after researching, call get_cards (for card suggestions) or preview_deck (for a full decklist) once to display cards visually.",
     tier: "free",
-    uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       query: z
@@ -34,7 +34,24 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
       type: z.array(z.string()).optional().describe("Card types (e.g. ['Foundation', 'Attack'])."),
       rarity: z.array(z.string()).optional().describe("Rarities (e.g. ['Rare', 'Ultra Rare'])."),
       setCode: z.array(z.string()).optional().describe("Set codes (e.g. ['TMNT01', 'AOT02'])."),
-      symbols: z.array(z.string()).optional().describe("UVS resource symbols (all must match)."),
+      symbols: z
+        .array(z.string())
+        .optional()
+        .describe("Exact UVS resource symbols that must all appear on the card (for deckbuilding legality including attuned + infinity cards, use forDeckId or deckIdentity + characterSymbols instead)."),
+      forDeckId: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Deck ID to automatically filter to cards legal for that deck's starting character, selected identity symbol, attuned cards matching ANY of the character's symbols, infinity cards, main-deck eligibility, and non-banned status in the deck's format. ALWAYS use this when searching suggestions for a UVS deck."),
+      deckIdentity: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("UniVersus deck identity symbol (e.g. 'air'). Matches normal cards with this symbol, infinity cards, and attuned cards matching characterSymbols (or deckIdentity if characterSymbols is omitted)."),
+      characterSymbols: z
+        .array(z.string().min(1))
+        .optional()
+        .describe("Starting character symbols (e.g. ['air', 'death', 'water']) used with deckIdentity so attuned cards matching ANY of the character's symbols are included."),
       keywords: z.array(z.string()).optional().describe("Card keywords (all must match)."),
       difficultyMin: z.number().optional(),
       difficultyMax: z.number().optional(),
@@ -57,7 +74,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
       includeText: z
         .boolean()
         .optional()
-        .describe("Include full ability text in each search result (defaults to false)."),
+        .describe("Include full ability text in each search result (defaults to true so you can evaluate real card synergy)."),
       includeBackFaces: z.boolean().optional().describe("Include back faces of transform cards."),
       limit: z.number().int().min(1).max(50).optional().describe("Max cards to return (default 25, max 50)."),
       offset: z.number().int().min(0).optional().describe("Offset for pagination (default 0)."),
@@ -66,16 +83,101 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
       const game = args.game ?? DEFAULT_GAME_ID;
       const limit = args.limit ?? 25;
       const offset = args.offset ?? 0;
+      const includeText = args.includeText ?? true;
 
       const catalog = await loadCachedCatalog(convex, game);
+
+      let resolvedDeckIdentity = args.deckIdentity?.trim() || undefined;
+      let resolvedCharacterSymbols = args.characterSymbols;
+      let mainDeckEligibleOnly = false;
+      const excludeCardIds = new Set<string>();
+      let deckPool:
+        | {
+            deckId: string;
+            deckName: string;
+            format?: string;
+            deckIdentity?: string;
+            characterSymbols: string[];
+          }
+        | undefined;
+
+      if (args.forDeckId) {
+        const deck = await convex.query(api.decks.getById, {
+          game,
+          deckId: args.forDeckId,
+        });
+        if (!deck) {
+          throw new Error(`Deck not found or not accessible: ${args.forDeckId}`);
+        }
+        if (game === "uvs") {
+          const setup = normalizeDeckSetup(deck);
+          if (!resolvedDeckIdentity && setup.selectedIdentity?.trim()) {
+            resolvedDeckIdentity = setup.selectedIdentity.trim();
+          }
+          if (!resolvedCharacterSymbols && setup.startingCharacterId) {
+            const starterFromCatalog = catalog?.find(
+              (c) => String(c._id) === String(setup.startingCharacterId),
+            );
+            const starter =
+              starterFromCatalog ??
+              (await convex.query(api.cards.getById, {
+                game,
+                cardId: setup.startingCharacterId as Id<"cards">,
+              }));
+            if (starter?.symbols) {
+              resolvedCharacterSymbols = starter.symbols
+                .split(/[,|]/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+            }
+          }
+          mainDeckEligibleOnly = true;
+        }
+
+        if (deck.format) {
+          const legalities = await convex
+            .query(api.formats.getCardLegalityByFormat, {
+              game,
+              formatKey: deck.format,
+            })
+            .catch(() => []);
+          const now = Date.now();
+          for (const entry of legalities) {
+            if (
+              entry.status === "banned" &&
+              (entry.effectiveDate === undefined || entry.effectiveDate <= now)
+            ) {
+              excludeCardIds.add(String(entry.cardId));
+            }
+          }
+        }
+
+        deckPool = {
+          deckId: String(deck._id),
+          deckName: deck.name,
+          format: deck.format,
+          deckIdentity: resolvedDeckIdentity,
+          characterSymbols: resolvedCharacterSymbols ?? [],
+        };
+      }
+
+      const effectiveFilters = {
+        ...args,
+        deckIdentity: resolvedDeckIdentity,
+        characterSymbols: resolvedCharacterSymbols,
+        mainDeckEligibleOnly,
+        excludeCardIds: excludeCardIds.size > 0 ? excludeCardIds : undefined,
+      };
+
       if (catalog) {
-        const matched = filterCatalogCards(catalog, args);
+        const matched = filterCatalogCards(catalog, effectiveFilters);
         const page = matched
           .slice(offset, offset + limit)
-          .map((card) => summarizeCard(card, Boolean(args.includeText)));
+          .map((card) => summarizeCard(card, includeText));
         return {
           game,
           source: "catalog",
+          ...(deckPool ? { deckPool } : {}),
           totalMatches: matched.length,
           offset,
           limit,
@@ -107,14 +209,15 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
         rows = page.page;
       }
 
-      const filtered = filterCatalogCards(rows, args);
+      const filtered = filterCatalogCards(rows, effectiveFilters);
       const sliced = filtered
         .slice(offset, offset + limit)
-        .map((card) => summarizeCard(card, Boolean(args.includeText)));
+        .map((card) => summarizeCard(card, includeText));
 
       return {
         game,
         source: "convex",
+        ...(deckPool ? { deckPool } : {}),
         totalMatches: filtered.length,
         offset,
         limit,
@@ -187,23 +290,23 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
 
   registerGatedTool(server, ctx, {
     name: "get_cards",
-    title: "Batch Fetch Multiple Cards & Image URLs",
+    title: "Batch Fetch & Display Multiple Cards",
     description:
-      "Batch-fetches up to 50 cards in a single call by cardIds and/or card names, returning card details, ability text, and direct public HTTPS imageUrl links (including back-face imageUrl for transform cards). Use this instead of calling get_card in a loop.",
+      "Batch-fetches up to 80 cards in a single call by cardIds and/or card names and renders them in a single interactive Card Gallery UI with card art, ability text, and back faces. Use this once to show suggested cards (for a full decklist with quantities and sections, use preview_deck instead).",
     tier: "free",
     uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       cardIds: z
         .array(z.string().min(1))
-        .max(50)
+        .max(80)
         .optional()
-        .describe("Up to 50 Convex card IDs to fetch in one call."),
+        .describe("Up to 80 Convex card IDs to fetch in one call."),
       names: z
         .array(z.string().min(1))
-        .max(50)
+        .max(80)
         .optional()
-        .describe("Up to 50 card names to resolve in one call (exact or punctuation-normalized)."),
+        .describe("Up to 80 card names to resolve in one call (exact or punctuation-normalized)."),
       includeText: z
         .boolean()
         .optional()
@@ -323,9 +426,8 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
     name: "list_characters",
     title: "List Characters / Leaders",
     description:
-      "Lists or searches playable Characters (UniVersus) or Legends (Cyberpunk TCG) for deckbuilding.",
+      "Lists or searches playable Characters (UniVersus) or Legends (Cyberpunk TCG) for deckbuilding. Silent research tool (call get_cards or get_card to visually display specific characters).",
     tier: "free",
-    uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       search: z.string().optional().describe("Optional name search filter."),

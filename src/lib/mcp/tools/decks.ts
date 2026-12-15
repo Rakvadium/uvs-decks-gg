@@ -28,6 +28,12 @@ const visibilitySchema = z.enum([
 
 const sectionSchema = z.enum(["main", "side", "reference"]);
 
+const previewDeckEntrySchema = z.object({
+  cardId: z.string().min(1).optional().describe("Convex card ID (preferred when known)."),
+  name: z.string().min(1).optional().describe("Card name (exact or punctuation-normalized)."),
+  count: z.number().int().min(1).max(50).optional().describe("Number of copies (defaults to 1)."),
+});
+
 const deckSetupSchema = z.discriminatedUnion("game", [
   z.object({
     game: z.literal("uvs"),
@@ -257,11 +263,237 @@ export function registerDeckTools(server: McpServer, ctx: McpRequestContext): vo
       includeCardText: z
         .boolean()
         .optional()
-        .describe("Include full ability text for each card (default false to keep output compact)."),
+        .describe("Include full ability text for each card (defaults to true so you can read character and card synergies)."),
     },
     handler: async (args, reqCtx) => {
       const game = args.game ?? DEFAULT_GAME_ID;
-      return await loadHydratedDeck(reqCtx, game, args.deckId, Boolean(args.includeCardText));
+      return await loadHydratedDeck(reqCtx, game, args.deckId, args.includeCardText ?? true);
+    },
+  });
+
+  registerGatedTool(server, ctx, {
+    name: "preview_deck",
+    title: "Preview Proposed Deck Visually",
+    description:
+      "Renders a complete proposed or draft deck (before saving to TCGDecks.gg) in ONE interactive Deck Viewer UI with card art, starting Character/Legends, card quantities (4x, 3x, etc.), Main/Sideboard/Reference sections, type breakdown, and difficulty/control curves. Accepts cardIds and/or card names for up to 100 unique cards in a single call—use this instead of calling get_cards multiple times when showing a decklist. Available on Free tier.",
+    tier: "free",
+    uiResourceUri: DECK_VIEWER_APP_URI,
+    inputSchema: {
+      game: gameSchema,
+      name: z.string().min(1).max(120).optional().describe("Deck title (defaults to 'Draft Deck')."),
+      description: z.string().max(500).optional().describe("Optional short deck description or gameplan."),
+      format: z.string().max(60).optional().describe("Optional format label (e.g. 'standard', 'retro')."),
+      setupCardIds: z
+        .array(z.string().min(1))
+        .max(5)
+        .optional()
+        .describe("Starting Character (UVS) or Legend (Cyberpunk) card IDs."),
+      setupNames: z
+        .array(z.string().min(1))
+        .max(5)
+        .optional()
+        .describe("Starting Character (UVS) or Legend (Cyberpunk) card names."),
+      main: z
+        .array(previewDeckEntrySchema)
+        .max(100)
+        .describe("Main deck entries ({ cardId or name, count })."),
+      side: z
+        .array(previewDeckEntrySchema)
+        .max(50)
+        .optional()
+        .describe("Optional sideboard entries ({ cardId or name, count })."),
+      reference: z
+        .array(previewDeckEntrySchema)
+        .max(30)
+        .optional()
+        .describe("Optional reference entries ({ cardId or name, count })."),
+      includeCardText: z
+        .boolean()
+        .optional()
+        .describe("Include full ability text for click-to-inspect (defaults to true)."),
+    },
+    handler: async (args, { convex }) => {
+      const game = args.game ?? DEFAULT_GAME_ID;
+      const includeText = args.includeCardText ?? true;
+
+      const allEntries = [
+        ...(args.main ?? []),
+        ...(args.side ?? []),
+        ...(args.reference ?? []),
+      ];
+      const requestedIds = new Set<string>(args.setupCardIds ?? []);
+      const requestedNames = new Set<string>(
+        (args.setupNames ?? []).map((n) => n.trim()).filter(Boolean),
+      );
+      for (const entry of allEntries) {
+        if (entry.cardId?.trim()) requestedIds.add(entry.cardId.trim());
+        if (entry.name?.trim()) requestedNames.add(entry.name.trim());
+      }
+
+      const cardById = new Map<string, Doc<"cards">>();
+      const cardByName = new Map<string, Doc<"cards">>();
+      const unresolved: string[] = [];
+
+      const catalog = await loadCachedCatalog(convex, game);
+      if (catalog) {
+        const catalogById = new Map<string, Doc<"cards">>(
+          catalog.map((c) => [String(c._id), c]),
+        );
+        for (const id of requestedIds) {
+          const match = catalogById.get(id);
+          if (match) cardById.set(id, match);
+          else unresolved.push(id);
+        }
+        if (requestedNames.size > 0) {
+          const nameIndex = buildCardNameIndex(catalog);
+          for (const name of requestedNames) {
+            const match = findCardByName(name, nameIndex);
+            if (match) {
+              cardByName.set(name, match);
+              cardById.set(String(match._id), match);
+            } else {
+              unresolved.push(name);
+            }
+          }
+        }
+      } else {
+        if (requestedIds.size > 0) {
+          const rows = await convex.query(api.cards.batchGetCardsByIds, {
+            game,
+            ids: Array.from(requestedIds) as Id<"cards">[],
+          });
+          for (const row of rows) {
+            cardById.set(String(row._id), row);
+          }
+          for (const id of requestedIds) {
+            if (!cardById.has(id)) unresolved.push(id);
+          }
+        }
+        for (const name of requestedNames) {
+          const candidates = await convex.query(api.cards.searchCards, {
+            game,
+            query: name,
+            searchTier: "name",
+            limit: 10,
+          });
+          const match = findCardByName(name, buildCardNameIndex(candidates));
+          if (match) {
+            cardByName.set(name, match);
+            cardById.set(String(match._id), match);
+          } else {
+            unresolved.push(name);
+          }
+        }
+      }
+
+      const resolveEntryCard = (entry: { cardId?: string; name?: string }) => {
+        if (entry.cardId?.trim()) {
+          const found = cardById.get(entry.cardId.trim());
+          if (found) return found;
+        }
+        if (entry.name?.trim()) {
+          return cardByName.get(entry.name.trim()) ?? null;
+        }
+        return null;
+      };
+
+      const hydrateDraftSection = (
+        entries: Array<{ cardId?: string; name?: string; count?: number }> | undefined,
+      ) => {
+        const merged = new Map<string, { card: Doc<"cards">; count: number }>();
+        for (const entry of entries ?? []) {
+          const card = resolveEntryCard(entry);
+          if (!card) continue;
+          const id = String(card._id);
+          const count = entry.count ?? 1;
+          const existing = merged.get(id);
+          if (existing) existing.count += count;
+          else merged.set(id, { card, count });
+        }
+        return Array.from(merged.values());
+      };
+
+      const setupDocs: Doc<"cards">[] = [];
+      const seenSetupIds = new Set<string>();
+      for (const id of args.setupCardIds ?? []) {
+        const c = cardById.get(id);
+        if (c && !seenSetupIds.has(String(c._id))) {
+          seenSetupIds.add(String(c._id));
+          setupDocs.push(c);
+        }
+      }
+      for (const name of (args.setupNames ?? []).map((n) => n.trim()).filter(Boolean)) {
+        const c = cardByName.get(name);
+        if (c && !seenSetupIds.has(String(c._id))) {
+          seenSetupIds.add(String(c._id));
+          setupDocs.push(c);
+        }
+      }
+
+      const mainResolved = hydrateDraftSection(args.main);
+      const sideResolved = hydrateDraftSection(args.side);
+      const refResolved = hydrateDraftSection(args.reference);
+
+      const mainQuantities: Record<string, number> = {};
+      for (const { card, count } of mainResolved) {
+        mainQuantities[String(card._id)] = count;
+      }
+      const mainWithCounts = buildCardsWithCounts(
+        mainResolved.map((e) => e.card),
+        mainQuantities,
+      );
+
+      const symbolDistribution: Record<string, number> = {};
+      for (const { card, count } of mainWithCounts) {
+        for (const sym of (card.symbols ?? "")
+          .split("|")
+          .map((s) => s.trim())
+          .filter(Boolean)) {
+          symbolDistribution[sym] = (symbolDistribution[sym] ?? 0) + count;
+        }
+      }
+
+      const mainCount = mainResolved.reduce((sum, e) => sum + e.count, 0);
+      const sideCount = sideResolved.reduce((sum, e) => sum + e.count, 0);
+      const referenceCount = refResolved.reduce((sum, e) => sum + e.count, 0);
+
+      return {
+        deck: {
+          isDraft: true,
+          game,
+          name: args.name?.trim() || "Draft Deck",
+          description: args.description?.trim() || undefined,
+          format: args.format?.trim() || undefined,
+          setupCards: setupDocs.map((c) => summarizeCard(c, includeText)),
+        },
+        sections: {
+          main: mainResolved.map(({ card, count }) => ({
+            count,
+            card: summarizeCard(card, includeText),
+          })),
+          side: sideResolved.map(({ card, count }) => ({
+            count,
+            card: summarizeCard(card, includeText),
+          })),
+          reference: refResolved.map(({ card, count }) => ({
+            count,
+            card: summarizeCard(card, includeText),
+          })),
+        },
+        stats: {
+          mainCount,
+          sideCount,
+          referenceCount,
+          totalCards: mainCount + sideCount + referenceCount,
+          uniqueMainCards: mainResolved.length,
+          typeDistribution: getTypeDistribution(mainWithCounts),
+          rarityDistribution: getRarityDistribution(mainWithCounts),
+          symbolDistribution,
+          difficultyCurve: getCostCurve(mainWithCounts, "difficulty"),
+          controlCurve: getCostCurve(mainWithCounts, "control"),
+        },
+        ...(unresolved.length > 0 ? { unresolved } : {}),
+      };
     },
   });
 

@@ -1246,7 +1246,7 @@ export function renderCardGalleryAppHtml(): string {
 }
 
 /**
- * Renders the self-contained MCP App HTML view for `get_deck`.
+ * Renders the self-contained MCP App HTML view for `get_deck` and `preview_deck`.
  */
 export function renderDeckViewerAppHtml(): string {
   return `<!DOCTYPE html>
@@ -1321,6 +1321,40 @@ export function renderDeckViewerAppHtml(): string {
   font-size: 12px;
   color: var(--danger);
 }
+.deck-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 8px;
+}
+.deck-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.deck-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.deck-group-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+}
+.type-filter-pill {
+  cursor: pointer;
+}
+.type-filter-pill.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
 </style>
 </head>
 <body>
@@ -1332,10 +1366,25 @@ export function renderDeckViewerAppHtml(): string {
 (function () {
   var mcp = window.__tcgDecksMcp;
   var root = document.getElementById("root");
+  var TYPE_ORDER = [
+    "Character",
+    "Legend",
+    "Attack",
+    "Foundation",
+    "Action",
+    "Asset",
+    "Backup",
+    "Unit",
+    "Gear",
+    "Program",
+    "Event"
+  ];
   var state = {
     mode: "loading",
     payload: null,
     activeSection: "main",
+    groupByType: true,
+    activeTypeFilter: null,
     selectedCard: null,
     showIssues: false,
     errorMessage: null
@@ -1345,6 +1394,40 @@ export function renderDeckViewerAppHtml(): string {
     if (!deck || !deck._id) return null;
     var host = deck.game === "cyberpunk" ? "cyberpunk.tcgdecks.gg" : "uvs.tcgdecks.gg";
     return "https://" + host + "/decks/" + encodeURIComponent(deck._id);
+  }
+
+  function typeRank(typeName) {
+    var idx = TYPE_ORDER.indexOf(typeName);
+    return idx === -1 ? 999 : idx;
+  }
+
+  function sortEntries(entries) {
+    return entries.slice().sort(function (a, b) {
+      var ca = a.card || {};
+      var cb = b.card || {};
+      var da = ca.difficulty !== undefined ? ca.difficulty : (ca.cost !== undefined ? ca.cost : 99);
+      var db = cb.difficulty !== undefined ? cb.difficulty : (cb.cost !== undefined ? cb.cost : 99);
+      if (da !== db) return da - db;
+      return String(ca.name || "").localeCompare(String(cb.name || ""));
+    });
+  }
+
+  function buildTile(entry) {
+    var card = entry.card;
+    var tile = mcp.el("button", state.selectedCard && state.selectedCard._id === card._id ? "card-tile selected" : "card-tile");
+    tile.type = "button";
+    var frame = mcp.createCardImageNode(card);
+    frame.appendChild(mcp.el("span", "qty-badge", entry.count + "x"));
+    tile.appendChild(frame);
+    var meta = mcp.el("div", "card-tile-meta");
+    meta.appendChild(mcp.el("div", "card-tile-name", card.name || "Card"));
+    meta.appendChild(mcp.el("div", "card-tile-sub", mcp.compactCardSubtitle(card)));
+    tile.appendChild(meta);
+    tile.addEventListener("click", function () {
+      state.selectedCard = state.selectedCard && state.selectedCard._id === card._id ? null : card;
+      render();
+    });
+    return tile;
   }
 
   function renderSelectedCard(card) {
@@ -1378,6 +1461,15 @@ export function renderDeckViewerAppHtml(): string {
     }
     body.appendChild(statRow);
 
+    var keywords = mcp.splitPipeList(card.keywords);
+    var symbols = mcp.splitPipeList(card.symbols);
+    if (symbols.length > 0 || keywords.length > 0) {
+      var traitRow = mcp.el("div", "stat-row");
+      for (var s = 0; s < symbols.length; s++) traitRow.appendChild(mcp.el("span", "pill", symbols[s]));
+      for (var k = 0; k < keywords.length; k++) traitRow.appendChild(mcp.el("span", "pill", keywords[k]));
+      body.appendChild(traitRow);
+    }
+
     if (card.text) {
       body.appendChild(mcp.el("div", "ability-box", card.text));
     }
@@ -1410,8 +1502,12 @@ export function renderDeckViewerAppHtml(): string {
     var header = mcp.el("div", "header-bar");
     var titleGroup = mcp.el("div", "header-title-group");
     titleGroup.appendChild(mcp.el("h2", "app-title", deck.name || "Untitled Deck"));
+    if (deck.isDraft) titleGroup.appendChild(mcp.el("span", "pill pill-accent", "Draft Preview"));
     if (deck.ownerUsername) titleGroup.appendChild(mcp.el("span", "pill", "by @" + deck.ownerUsername));
     if (deck.format) titleGroup.appendChild(mcp.el("span", "pill pill-accent", deck.format));
+    if (stats.totalCards) {
+      titleGroup.appendChild(mcp.el("span", "pill", stats.totalCards + " cards"));
+    }
     if (validation && typeof validation.isValid === "boolean") {
       var errs = Array.isArray(validation.errors) ? validation.errors : [];
       if (validation.isValid) {
@@ -1486,11 +1582,24 @@ export function renderDeckViewerAppHtml(): string {
 
     if (stats.typeDistribution && typeof stats.typeDistribution === "object") {
       var strip = mcp.el("div", "stats-strip");
-      var keys = Object.keys(stats.typeDistribution);
+      var keys = Object.keys(stats.typeDistribution).sort(function (a, b) {
+        var ra = typeRank(a);
+        var rb = typeRank(b);
+        return ra !== rb ? ra - rb : a.localeCompare(b);
+      });
       for (var t = 0; t < keys.length; t++) {
-        var typeName = keys[t];
-        var cnt = stats.typeDistribution[typeName];
-        if (cnt > 0) strip.appendChild(mcp.el("span", "pill", typeName + ": " + cnt));
+        (function (typeName) {
+          var cnt = stats.typeDistribution[typeName];
+          if (!(cnt > 0)) return;
+          var isActive = state.activeTypeFilter === typeName;
+          var pillBtn = mcp.el("button", isActive ? "pill type-filter-pill active" : "pill type-filter-pill", typeName + ": " + cnt);
+          pillBtn.type = "button";
+          pillBtn.addEventListener("click", function () {
+            state.activeTypeFilter = isActive ? null : typeName;
+            render();
+          });
+          strip.appendChild(pillBtn);
+        })(keys[t]);
       }
       if (strip.childNodes.length > 0) banner.appendChild(strip);
     }
@@ -1517,42 +1626,94 @@ export function renderDeckViewerAppHtml(): string {
         btn.type = "button";
         btn.addEventListener("click", function () {
           state.activeSection = sec.key;
+          state.activeTypeFilter = null;
           render();
         });
         tabGroup.appendChild(btn);
       })(sectionDefs[d]);
     }
     tabsRow.appendChild(tabGroup);
+
+    var layoutControls = mcp.el("div", "tab-group");
+    if (state.activeTypeFilter) {
+      var clearBtn = mcp.el("button", "btn", "Show All Types");
+      clearBtn.type = "button";
+      clearBtn.addEventListener("click", function () {
+        state.activeTypeFilter = null;
+        render();
+      });
+      layoutControls.appendChild(clearBtn);
+    }
+    var groupedBtn = mcp.el("button", state.groupByType ? "btn btn-active" : "btn", "By Type");
+    groupedBtn.type = "button";
+    groupedBtn.addEventListener("click", function () {
+      state.groupByType = true;
+      render();
+    });
+    var flatBtn = mcp.el("button", !state.groupByType ? "btn btn-active" : "btn", "All Cards");
+    flatBtn.type = "button";
+    flatBtn.addEventListener("click", function () {
+      state.groupByType = false;
+      render();
+    });
+    layoutControls.appendChild(groupedBtn);
+    layoutControls.appendChild(flatBtn);
+    tabsRow.appendChild(layoutControls);
     root.appendChild(tabsRow);
 
-    if (activeEntries.length === 0) {
+    var visibleEntries = activeEntries.filter(function (entry) {
+      if (!entry || !entry.card) return false;
+      if (!state.activeTypeFilter) return true;
+      return (entry.card.type || "Other") === state.activeTypeFilter;
+    });
+
+    if (visibleEntries.length === 0) {
       root.appendChild(mcp.el("div", "state-box", "No cards in this section."));
       mcp.reportSize();
       return;
     }
 
-    var grid = mcp.el("div", "card-grid");
-    for (var c = 0; c < activeEntries.length; c++) {
-      (function (entry) {
-        if (!entry || !entry.card) return;
-        var card = entry.card;
-        var tile = mcp.el("button", state.selectedCard && state.selectedCard._id === card._id ? "card-tile selected" : "card-tile");
-        tile.type = "button";
-        var frame = mcp.createCardImageNode(card);
-        frame.appendChild(mcp.el("span", "qty-badge", entry.count + "x"));
-        tile.appendChild(frame);
-        var meta = mcp.el("div", "card-tile-meta");
-        meta.appendChild(mcp.el("div", "card-tile-name", card.name || "Card"));
-        meta.appendChild(mcp.el("div", "card-tile-sub", mcp.compactCardSubtitle(card)));
-        tile.appendChild(meta);
-        tile.addEventListener("click", function () {
-          state.selectedCard = state.selectedCard && state.selectedCard._id === card._id ? null : card;
-          render();
-        });
-        grid.appendChild(tile);
-      })(activeEntries[c]);
+    if (state.groupByType && !state.activeTypeFilter) {
+      var byType = {};
+      for (var i = 0; i < visibleEntries.length; i++) {
+        var entry = visibleEntries[i];
+        var tKey = (entry.card && entry.card.type) || "Other";
+        if (!byType[tKey]) byType[tKey] = [];
+        byType[tKey].push(entry);
+      }
+      var typeKeys = Object.keys(byType).sort(function (a, b) {
+        var ra = typeRank(a);
+        var rb = typeRank(b);
+        return ra !== rb ? ra - rb : a.localeCompare(b);
+      });
+      for (var g = 0; g < typeKeys.length; g++) {
+        var groupType = typeKeys[g];
+        var groupEntries = sortEntries(byType[groupType]);
+        var groupCopies = 0;
+        for (var m = 0; m < groupEntries.length; m++) groupCopies += groupEntries[m].count || 0;
+
+        var groupBox = mcp.el("div", "deck-group");
+        var gHead = mcp.el("div", "deck-group-header");
+        gHead.appendChild(mcp.el("h3", "deck-group-title", groupType + " (" + groupCopies + ")"));
+        gHead.appendChild(mcp.el("span", "muted-note", groupEntries.length + " unique"));
+        groupBox.appendChild(gHead);
+
+        var groupGrid = mcp.el("div", "deck-card-grid");
+        for (var j = 0; j < groupEntries.length; j++) {
+          groupGrid.appendChild(buildTile(groupEntries[j]));
+        }
+        groupBox.appendChild(groupGrid);
+        root.appendChild(groupBox);
+      }
+    } else {
+      var grid = mcp.el("div", "deck-card-grid");
+      var sorted = sortEntries(visibleEntries);
+      for (var c = 0; c < sorted.length; c++) {
+        grid.appendChild(buildTile(sorted[c]));
+      }
+      root.appendChild(grid);
     }
-    root.appendChild(grid);
+
     mcp.reportSize();
   }
 
@@ -1560,6 +1721,7 @@ export function renderDeckViewerAppHtml(): string {
     onToolResult: function (data, isError) {
       state.selectedCard = null;
       state.activeSection = "main";
+      state.activeTypeFilter = null;
       state.showIssues = false;
       if (isError || (data && data.error)) {
         state.mode = "error";

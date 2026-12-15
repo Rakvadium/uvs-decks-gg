@@ -40,10 +40,10 @@ function attunedBaseSymbol(token: string): string {
   return token.replace(/^attuned[:-]/i, "").trim().toLowerCase();
 }
 
-function standardMainCardMatchesIdentity(
-  card: DeckRuleCard,
+export function standardMainCardMatchesIdentity(
+  card: Pick<DeckRuleCard, "symbols">,
   selectedIdentity: string | undefined,
-  startingCharacter: DeckRuleCard | null,
+  startingCharacter: Pick<DeckRuleCard, "symbols"> | null,
 ): boolean {
   const tokens = cardSymbolTokens(card.symbols);
   if (tokens.length === 0) return true;
