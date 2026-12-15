@@ -152,7 +152,7 @@ export function registerMcpResources(server: McpServer, ctx: McpRequestContext):
     {
       title: "TCGDecks.gg Card Gallery UI",
       description:
-        "Interactive MCP App view for rendering card art grids, inspect panels, and transform faces from search_cards, get_cards, get_card, list_characters, and get_collection.",
+        "Interactive MCP App view for rendering card art grids, inspect panels, and transform faces from get_cards, get_card, and get_collection.",
       mimeType: MCP_APP_RESOURCE_MIME_TYPE,
       _meta: appResourceMeta,
     },
@@ -174,7 +174,7 @@ export function registerMcpResources(server: McpServer, ctx: McpRequestContext):
     {
       title: "TCGDecks.gg Deck Viewer UI",
       description:
-        "Interactive MCP App view for rendering hydrated decks with card art, setup character/legends, legality badges, and section tabs from get_deck.",
+        "Interactive MCP App view for rendering complete saved or draft decks with card art grouped by type, setup character/legends, quantities, legality badges, and section tabs from get_deck and preview_deck.",
       mimeType: MCP_APP_RESOURCE_MIME_TYPE,
       _meta: appResourceMeta,
     },

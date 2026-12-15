@@ -18,9 +18,8 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
     name: "search_cards",
     title: "Search Card Catalog",
     description:
-      "Searches released cards across UniVersus or Cyberpunk TCG using text/Scryfall-like syntax (see resource tcgdecks://search-syntax) and/or structured filters (type, rarity, setCode, symbols, keywords, difficulty, control, speed, damage, zones, color, cost, power, ram, tags). Every returned card summary already includes its direct public HTTPS imageUrl (no need to call get_card per card for images).",
+      "Searches released cards across UniVersus or Cyberpunk TCG using text/Scryfall-like syntax (see resource tcgdecks://search-syntax) and/or structured filters (type, rarity, setCode, symbols, keywords, difficulty, control, speed, damage, zones, color, cost, power, ram, tags). Silent research tool (does not open a UI widget)—after researching, call get_cards (for card suggestions) or preview_deck (for a full decklist) once to display cards visually.",
     tier: "free",
-    uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       query: z
@@ -187,23 +186,23 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
 
   registerGatedTool(server, ctx, {
     name: "get_cards",
-    title: "Batch Fetch Multiple Cards & Image URLs",
+    title: "Batch Fetch & Display Multiple Cards",
     description:
-      "Batch-fetches up to 50 cards in a single call by cardIds and/or card names, returning card details, ability text, and direct public HTTPS imageUrl links (including back-face imageUrl for transform cards). Use this instead of calling get_card in a loop.",
+      "Batch-fetches up to 80 cards in a single call by cardIds and/or card names and renders them in a single interactive Card Gallery UI with card art, ability text, and back faces. Use this once to show suggested cards (for a full decklist with quantities and sections, use preview_deck instead).",
     tier: "free",
     uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       cardIds: z
         .array(z.string().min(1))
-        .max(50)
+        .max(80)
         .optional()
-        .describe("Up to 50 Convex card IDs to fetch in one call."),
+        .describe("Up to 80 Convex card IDs to fetch in one call."),
       names: z
         .array(z.string().min(1))
-        .max(50)
+        .max(80)
         .optional()
-        .describe("Up to 50 card names to resolve in one call (exact or punctuation-normalized)."),
+        .describe("Up to 80 card names to resolve in one call (exact or punctuation-normalized)."),
       includeText: z
         .boolean()
         .optional()
@@ -323,9 +322,8 @@ export function registerCatalogTools(server: McpServer, ctx: McpRequestContext):
     name: "list_characters",
     title: "List Characters / Leaders",
     description:
-      "Lists or searches playable Characters (UniVersus) or Legends (Cyberpunk TCG) for deckbuilding.",
+      "Lists or searches playable Characters (UniVersus) or Legends (Cyberpunk TCG) for deckbuilding. Silent research tool (call get_cards or get_card to visually display specific characters).",
     tier: "free",
-    uiResourceUri: CARD_GALLERY_APP_URI,
     inputSchema: {
       game: gameSchema,
       search: z.string().optional().describe("Optional name search filter."),

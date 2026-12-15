@@ -16,14 +16,14 @@ Public, stateless Streamable HTTP MCP server for `tcgdecks.gg` allowing AI clien
 - **Card Catalog Search:** [`src/lib/mcp/catalog-cache.ts`](../../src/lib/mcp/catalog-cache.ts) caches the static R2 catalog (`cardDataVersion.catalogUrl`) per warm serverless instance keyed by `version`, running [`src/lib/search-syntax.ts`](../../src/lib/search-syntax.ts) + structured UVS/Cyberpunk filters with automatic fallback to Convex queries when no static catalog URL is present.
 - **Missing-Feature Routing (`feature_request`):** [`convex/mcpFeatureRequests.ts`](../../convex/mcpFeatureRequests.ts) stores requests in `mcpFeatureRequests` (rate-limited to 5/day per user) and schedules `deliverToGrokBot` to notify via `GROK_BOT_WEBHOOK_URL` (optional signed JSON) or Resend email (`GROK_BOT_FEATURE_REQUEST_EMAIL` + `AUTH_RESEND_KEY`), sanitizing headers and delimiting untrusted user input.
 
-## Freemium Tier Boundary (42 Tools + 6 Resources)
+## Freemium Tier Boundary (43 Tools + 6 Resources)
 
 Every tool is registered through `registerGatedTool` ([`src/lib/mcp/types.ts`](../../src/lib/mcp/types.ts)) with an explicit `tier: "free" | "pro"`, OAuth scope (`mcp:read` vs `mcp:write`), and per-user rate limit ([`convex/rateLimit.ts`](../../convex/rateLimit.ts): 60 reads/min, 20 writes/min, 5 feature requests/day).
 
-- **Free Tier (Authenticated Read-Only + Feedback — 23 tools):**
+- **Free Tier (Authenticated Read-Only + Feedback — 24 tools):**
   - Account: `get_me`
-  - Catalog: `search_cards`, `get_card`, `get_cards` *(batch lookup up to 50 by IDs/names with direct public `imageUrl`)*, `list_characters`, `list_sets`, `list_formats`
-  - Decks: `list_decks` (`mine`, `teams`, `public`, `tournament`, `user`), `get_deck` (hydrated cards + legality + curves + social stats), `export_deck`
+  - Catalog: `search_cards`, `get_card`, `get_cards` *(batch lookup up to 80 by IDs/names with direct public `imageUrl`)*, `list_characters`, `list_sets`, `list_formats`
+  - Decks: `list_decks` (`mine`, `teams`, `public`, `tournament`, `user`), `get_deck` (hydrated cards + legality + curves + social stats), `preview_deck` (single-view visual preview for proposed/draft decks up to 100 unique cards with quantities & sections), `export_deck`
   - Collection: `get_collection`
   - Teams: `list_my_teams`, `get_team_hub`, `list_team_announcements`, `list_team_events`, `list_team_chat`
   - Community & Social: `get_user_profile`, `list_liked_decks`, `list_tier_lists`, `get_community_rankings`, `get_community_media`
@@ -37,8 +37,8 @@ Every tool is registered through `registerGatedTool` ([`src/lib/mcp/types.ts`](.
 - **MCP Resources ([`src/lib/mcp/resources.ts`](../../src/lib/mcp/resources.ts)):**
   - Data: `tcgdecks://games`, `tcgdecks://search-syntax`, `tcgdecks://appearance-options`, `tcgdecks://deck/{game}/{deckId}`
   - MCP Apps UI Views ([`src/lib/mcp/ui/apps.ts`](../../src/lib/mcp/ui/apps.ts), `text/html;profile=mcp-app`, allowlisting R2 card art in `_meta.ui.csp.resourceDomains`):
-    - `ui://tcgdecks/card-gallery.html` — linked from `search_cards`, `get_cards`, `get_card`, `list_characters`, and `get_collection`
-    - `ui://tcgdecks/deck-viewer.html` — linked from `get_deck`
+    - `ui://tcgdecks/card-gallery.html` — linked from `get_cards`, `get_card`, and `get_collection` (`search_cards` and `list_characters` remain silent research tools so browsing doesn't open extra galleries)
+    - `ui://tcgdecks/deck-viewer.html` — linked from `get_deck` and `preview_deck`
 
 When a Free user calls a Pro tool, the server returns `PRO_SUBSCRIPTION_REQUIRED` with `upgradeUrl` pointing to `/billing` and instructs the client not to file a `feature_request`.
 

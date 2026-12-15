@@ -85,7 +85,7 @@ async function sendMcpRpc(
 }
 
 describe("TCGDecks MCP Server protocol & gating", () => {
-  test("lists all 42 registered tools with unique names and annotations", async () => {
+  test("lists all 43 registered tools with unique names and annotations", async () => {
     const response = await sendMcpRpc({
       jsonrpc: "2.0",
       id: 1,
@@ -96,12 +96,13 @@ describe("TCGDecks MCP Server protocol & gating", () => {
     const result = response.result as {
       tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>;
     };
-    expect(result.tools.length).toBe(42);
+    expect(result.tools.length).toBe(43);
 
     const names = result.tools.map((t) => t.name);
-    expect(new Set(names).size).toBe(42);
+    expect(new Set(names).size).toBe(43);
     expect(names).toContain("list_decks");
     expect(names).toContain("get_deck");
+    expect(names).toContain("preview_deck");
     expect(names).toContain("search_cards");
     expect(names).toContain("get_cards");
     expect(names).toContain("set_appearance");
@@ -548,25 +549,113 @@ describe("MCP Apps (SEP-1865) interactive card & deck UIs", () => {
 
     const byName = new Map(tools.map((t) => [t.name, t]));
 
-    for (const toolName of [
-      "search_cards",
-      "get_cards",
-      "get_card",
-      "list_characters",
-      "get_collection",
-    ]) {
+    for (const toolName of ["get_cards", "get_card", "get_collection"]) {
       const tool = byName.get(toolName);
       expect(tool?._meta?.ui?.resourceUri).toBe(CARD_GALLERY_APP_URI);
       expect(tool?._meta?.[MCP_APP_RESOURCE_URI_META_KEY]).toBe(CARD_GALLERY_APP_URI);
     }
 
-    const getDeck = byName.get("get_deck");
-    expect(getDeck?._meta?.ui?.resourceUri).toBe(DECK_VIEWER_APP_URI);
-    expect(getDeck?._meta?.[MCP_APP_RESOURCE_URI_META_KEY]).toBe(DECK_VIEWER_APP_URI);
+    for (const toolName of ["get_deck", "preview_deck"]) {
+      const tool = byName.get(toolName);
+      expect(tool?._meta?.ui?.resourceUri).toBe(DECK_VIEWER_APP_URI);
+      expect(tool?._meta?.[MCP_APP_RESOURCE_URI_META_KEY]).toBe(DECK_VIEWER_APP_URI);
+    }
 
-    // Non-visual tools should not declare an MCP App UI resource.
+    // Silent research tools and non-visual tools should not open MCP App UIs.
+    expect(byName.get("search_cards")?._meta).toBeUndefined();
+    expect(byName.get("list_characters")?._meta).toBeUndefined();
     expect(byName.get("get_me")?._meta).toBeUndefined();
     expect(byName.get("list_sets")?._meta).toBeUndefined();
+  });
+
+  test("preview_deck hydrates a proposed draft deck with quantities, setup, and deck-viewer metadata", async () => {
+    const res = await sendMcpRpc(
+      {
+        jsonrpc: "2.0",
+        id: 35,
+        method: "tools/call",
+        params: {
+          name: "preview_deck",
+          arguments: {
+            name: "Fire Rush 60",
+            format: "standard",
+            setupCardIds: ["char1"],
+            main: [
+              { cardId: "atk1", count: 4 },
+              { cardId: "fnd1", count: 4 },
+              { cardId: "atk1", count: 2 },
+            ],
+            side: [{ cardId: "act1", count: 2 }],
+          },
+        },
+      },
+      {
+        plan: "free",
+        mockConvex: {
+          query: async (_ref, args?: Record<string, unknown>) => {
+            if (args && "ids" in args) {
+              return [
+                {
+                  _id: "char1",
+                  name: "Blazing Hero",
+                  type: "Character",
+                  symbols: "Fire|Fury",
+                  imageUrl: "SET1/char1.webp",
+                },
+                {
+                  _id: "atk1",
+                  name: "Flame Kick",
+                  type: "Attack",
+                  difficulty: 4,
+                  control: 3,
+                  symbols: "Fire",
+                  imageUrl: "SET1/atk1.webp",
+                },
+                {
+                  _id: "fnd1",
+                  name: "Ember Base",
+                  type: "Foundation",
+                  difficulty: 1,
+                  control: 5,
+                  symbols: "Fire",
+                  imageUrl: "SET1/fnd1.webp",
+                },
+                {
+                  _id: "act1",
+                  name: "Heat Shield",
+                  type: "Action",
+                  difficulty: 2,
+                  control: 4,
+                  symbols: "Fire",
+                  imageUrl: "SET1/act1.webp",
+                },
+              ] as unknown as never;
+            }
+            return null as unknown as never;
+          },
+        },
+      },
+    );
+
+    const result = res.result as {
+      isError?: boolean;
+      _meta?: { ui?: { resourceUri?: string } };
+      structuredContent?: {
+        deck: { isDraft: boolean; name: string; setupCards: Array<{ name: string }> };
+        sections: { main: Array<{ count: number; card: { name: string } }>; side: Array<{ count: number }> };
+        stats: { mainCount: number; sideCount: number; totalCards: number; typeDistribution: Record<string, number> };
+      };
+    };
+    expect(result.isError).toBeUndefined();
+    expect(result._meta?.ui?.resourceUri).toBe(DECK_VIEWER_APP_URI);
+    expect(result.structuredContent?.deck.isDraft).toBe(true);
+    expect(result.structuredContent?.deck.name).toBe("Fire Rush 60");
+    expect(result.structuredContent?.deck.setupCards[0]?.name).toBe("Blazing Hero");
+    expect(result.structuredContent?.stats.mainCount).toBe(10);
+    expect(result.structuredContent?.stats.sideCount).toBe(2);
+    expect(result.structuredContent?.stats.totalCards).toBe(12);
+    expect(result.structuredContent?.stats.typeDistribution.Attack).toBe(6);
+    expect(result.structuredContent?.stats.typeDistribution.Foundation).toBe(4);
   });
 
   test("lists and serves MCP App ui:// resources with R2 image CSP and valid inline JS", async () => {
