@@ -10,3 +10,4 @@ Lean, code-referenced contracts for `tcgdecks.gg`. Agent safety rules and comman
 | [UI_UX_DESIGN.md](./UI_UX_DESIGN.md) | Design tokens, ladders, shared primitives, and `design/*` ESLint rules |
 | [universus/ability-text.md](./universus/ability-text.md) | UniVersus `cards.text` normalization rules (reminders vs abilities, colons) |
 | [implementation/notes/legality-dates.md](./implementation/notes/legality-dates.md) | `setLegality.rotatesOutAt` vs `cardLegality.effectiveDate` timestamp semantics |
+| [implementation/mcp-server.md](./implementation/mcp-server.md) | Remote Streamable HTTP MCP server, OAuth 2.1 + PKCE + DCR, Stripe Pro billing, and `feature_request` routing |

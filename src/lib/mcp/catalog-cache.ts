@@ -1,0 +1,310 @@
+import type { ConvexHttpClient } from "convex/browser";
+import { api } from "../../../convex/_generated/api";
+import type { Doc } from "../../../convex/_generated/dataModel";
+import type { GameId } from "@shared/games/types";
+import { applySearchSyntax } from "@/lib/search-syntax";
+import { cardMatchesRarityFilter } from "@/lib/universus/rarity";
+
+type CardDoc = Doc<"cards">;
+
+interface CachedCatalog {
+  version: number;
+  cards: CardDoc[];
+  loadedAt: number;
+}
+
+const CATALOG_CACHE_TTL_MS = 10 * 60 * 1000;
+const catalogCache = new Map<GameId, CachedCatalog>();
+
+/**
+ * Loads the prebuilt static card catalog from R2 (`cardDataVersion.catalogUrl`) into a
+ * warm-instance cache keyed by `version`, falling back to `null` if unavailable (e.g. local dev).
+ */
+export async function loadCachedCatalog(
+  convex: ConvexHttpClient,
+  game: GameId,
+): Promise<CardDoc[] | null> {
+  const versionInfo = await convex.query(api.cards.getCardDataVersion, { game });
+  if (!versionInfo) {
+    return null;
+  }
+  const now = Date.now();
+  const cached = catalogCache.get(game);
+  if (
+    cached &&
+    cached.version === versionInfo.version &&
+    now - cached.loadedAt < CATALOG_CACHE_TTL_MS
+  ) {
+    return cached.cards;
+  }
+
+  if (!versionInfo.catalogUrl) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(versionInfo.catalogUrl, {
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) return null;
+    const raw = (await response.json()) as unknown;
+    const cards = Array.isArray(raw)
+      ? (raw as CardDoc[])
+      : raw && typeof raw === "object" && Array.isArray((raw as { cards?: unknown }).cards)
+        ? ((raw as { cards: CardDoc[] }).cards)
+        : null;
+    if (!cards) return null;
+
+    catalogCache.set(game, {
+      version: versionInfo.version,
+      cards,
+      loadedAt: now,
+    });
+    return cards;
+  } catch {
+    return null;
+  }
+}
+
+export interface CompactCardSummary {
+  _id: string;
+  name: string;
+  subname?: string;
+  setCode?: string;
+  setName?: string;
+  collectorNumber?: string;
+  type?: string;
+  rarity?: string;
+  symbols?: string;
+  difficulty?: number;
+  control?: number;
+  speed?: number;
+  damage?: number;
+  blockModifier?: number;
+  attackZone?: string;
+  blockZone?: string;
+  handSize?: number;
+  health?: number;
+  stamina?: number;
+  color?: string;
+  cost?: number;
+  power?: number;
+  ram?: number;
+  sellable?: boolean;
+  tags?: string;
+  keywords?: string;
+  text?: string;
+  backCardId?: string;
+  frontCardId?: string;
+  isFrontFace?: boolean;
+}
+
+export function summarizeCard(card: CardDoc, includeText = false): CompactCardSummary {
+  const summary: CompactCardSummary = {
+    _id: String(card._id),
+    name: card.name,
+  };
+  if (card.subname) summary.subname = card.subname;
+  if (card.setCode) summary.setCode = card.setCode;
+  if (card.setName) summary.setName = card.setName;
+  if (card.collectorNumber) summary.collectorNumber = card.collectorNumber;
+  if (card.type) summary.type = card.type;
+  if (card.rarity) summary.rarity = card.rarity;
+  if (card.symbols) summary.symbols = card.symbols;
+  if (card.difficulty !== undefined) summary.difficulty = card.difficulty;
+  if (card.control !== undefined) summary.control = card.control;
+  if (card.speed !== undefined) summary.speed = card.speed;
+  if (card.damage !== undefined) summary.damage = card.damage;
+  if (card.blockModifier !== undefined) summary.blockModifier = card.blockModifier;
+  if (card.attackZone) summary.attackZone = card.attackZone;
+  if (card.blockZone) summary.blockZone = card.blockZone;
+  if (card.handSize !== undefined) summary.handSize = card.handSize;
+  if (card.health !== undefined) summary.health = card.health;
+  if (card.stamina !== undefined) summary.stamina = card.stamina;
+  if (card.color) summary.color = card.color;
+  if (card.cost !== undefined) summary.cost = card.cost;
+  if (card.power !== undefined) summary.power = card.power;
+  if (card.ram !== undefined) summary.ram = card.ram;
+  if (card.sellable !== undefined) summary.sellable = card.sellable;
+  if (card.tags) summary.tags = card.tags;
+  if (card.keywords) summary.keywords = card.keywords;
+  if (includeText && card.text) summary.text = card.text;
+  if (card.backCardId) summary.backCardId = String(card.backCardId);
+  if (card.frontCardId) summary.frontCardId = String(card.frontCardId);
+  if (card.isFrontFace !== undefined) summary.isFrontFace = card.isFrontFace;
+  return summary;
+}
+
+export interface StructuredCardFilterArgs {
+  query?: string;
+  type?: string[];
+  rarity?: string[];
+  setCode?: string[];
+  symbols?: string[];
+  keywords?: string[];
+  difficultyMin?: number;
+  difficultyMax?: number;
+  controlMin?: number;
+  controlMax?: number;
+  speedMin?: number;
+  speedMax?: number;
+  damageMin?: number;
+  damageMax?: number;
+  attackZone?: string;
+  blockZone?: string;
+  color?: string[];
+  costMin?: number;
+  costMax?: number;
+  powerMin?: number;
+  powerMax?: number;
+  ramMin?: number;
+  ramMax?: number;
+  tags?: string[];
+  includeBackFaces?: boolean;
+}
+
+export function filterCatalogCards(
+  cards: CardDoc[],
+  filters: StructuredCardFilterArgs,
+): CardDoc[] {
+  let pool = cards;
+  let remainingText = "";
+  if (filters.query?.trim()) {
+    const applied = applySearchSyntax(pool, filters.query.trim());
+    pool = applied.filtered;
+    remainingText = applied.textQuery.trim().toLowerCase();
+  }
+
+  return pool.filter((card) => {
+    if (!filters.includeBackFaces && card.isFrontFace === false) return false;
+
+    if (remainingText) {
+      const hay = `${card.name} ${card.subname ?? ""} ${card.text ?? ""} ${card.keywords ?? ""}`.toLowerCase();
+      if (!hay.includes(remainingText)) return false;
+    }
+
+    if (filters.type && filters.type.length > 0) {
+      const wanted = filters.type.map((t) => t.toLowerCase());
+      if (!card.type || !wanted.includes(card.type.toLowerCase())) return false;
+    }
+
+    if (filters.rarity && filters.rarity.length > 0) {
+      if (!cardMatchesRarityFilter(card.rarity, filters.rarity)) return false;
+    }
+
+    if (filters.setCode && filters.setCode.length > 0) {
+      const wanted = filters.setCode.map((s) => s.toLowerCase());
+      if (!card.setCode || !wanted.includes(card.setCode.toLowerCase())) return false;
+    }
+
+    if (filters.symbols && filters.symbols.length > 0) {
+      const cardSymbols = (card.symbols ?? "")
+        .split("|")
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      const matchesAll = filters.symbols.every((sym) =>
+        cardSymbols.includes(sym.trim().toLowerCase()),
+      );
+      if (!matchesAll) return false;
+    }
+
+    if (filters.keywords && filters.keywords.length > 0) {
+      const cardKeywords = (card.keywords ?? "")
+        .split("|")
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean);
+      const matches = filters.keywords.every((kw) => {
+        const lower = kw.trim().toLowerCase();
+        return cardKeywords.some((ck) => ck === lower || ck.startsWith(`${lower}:`));
+      });
+      if (!matches) return false;
+    }
+
+    if (filters.difficultyMin !== undefined && (card.difficulty ?? -1) < filters.difficultyMin) {
+      return false;
+    }
+    if (
+      filters.difficultyMax !== undefined &&
+      (card.difficulty === undefined || card.difficulty > filters.difficultyMax)
+    ) {
+      return false;
+    }
+    if (filters.controlMin !== undefined && (card.control ?? -1) < filters.controlMin) {
+      return false;
+    }
+    if (
+      filters.controlMax !== undefined &&
+      (card.control === undefined || card.control > filters.controlMax)
+    ) {
+      return false;
+    }
+    if (filters.speedMin !== undefined && (card.speed ?? -1) < filters.speedMin) {
+      return false;
+    }
+    if (
+      filters.speedMax !== undefined &&
+      (card.speed === undefined || card.speed > filters.speedMax)
+    ) {
+      return false;
+    }
+    if (filters.damageMin !== undefined && (card.damage ?? -1) < filters.damageMin) {
+      return false;
+    }
+    if (
+      filters.damageMax !== undefined &&
+      (card.damage === undefined || card.damage > filters.damageMax)
+    ) {
+      return false;
+    }
+    if (
+      filters.attackZone &&
+      card.attackZone?.toLowerCase() !== filters.attackZone.trim().toLowerCase()
+    ) {
+      return false;
+    }
+    if (
+      filters.blockZone &&
+      card.blockZone?.toLowerCase() !== filters.blockZone.trim().toLowerCase()
+    ) {
+      return false;
+    }
+
+    if (filters.color && filters.color.length > 0) {
+      const wanted = filters.color.map((c) => c.toLowerCase());
+      if (!card.color || !wanted.includes(card.color.toLowerCase())) return false;
+    }
+    if (filters.costMin !== undefined && (card.cost ?? -1) < filters.costMin) {
+      return false;
+    }
+    if (filters.costMax !== undefined && (card.cost === undefined || card.cost > filters.costMax)) {
+      return false;
+    }
+    if (filters.powerMin !== undefined && (card.power ?? -1) < filters.powerMin) {
+      return false;
+    }
+    if (
+      filters.powerMax !== undefined &&
+      (card.power === undefined || card.power > filters.powerMax)
+    ) {
+      return false;
+    }
+    if (filters.ramMin !== undefined && (card.ram ?? -1) < filters.ramMin) {
+      return false;
+    }
+    if (filters.ramMax !== undefined && (card.ram === undefined || card.ram > filters.ramMax)) {
+      return false;
+    }
+    if (filters.tags && filters.tags.length > 0) {
+      const cardTags = (card.tags ?? "")
+        .split("|")
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean);
+      const matchesTags = filters.tags.every((tag) =>
+        cardTags.includes(tag.trim().toLowerCase()),
+      );
+      if (!matchesTags) return false;
+    }
+
+    return true;
+  });
+}

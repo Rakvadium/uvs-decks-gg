@@ -1,0 +1,46 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerMcpResources } from "./resources";
+import { registerAccountTools } from "./tools/account";
+import { registerCatalogTools } from "./tools/catalog";
+import { registerCollectionTools } from "./tools/collection";
+import { registerCommunityTools } from "./tools/community";
+import { registerDeckTools } from "./tools/decks";
+import { registerFeedbackTools } from "./tools/feedback";
+import { registerTeamTools } from "./tools/teams";
+import type { McpRequestContext } from "./types";
+
+export const MCP_SERVER_NAME = "tcgdecks-gg";
+export const MCP_SERVER_VERSION = "1.0.0";
+
+export function createTcgDecksMcpServer(ctx: McpRequestContext): McpServer {
+  const server = new McpServer(
+    {
+      name: MCP_SERVER_NAME,
+      version: MCP_SERVER_VERSION,
+    },
+    {
+      capabilities: {
+        tools: {},
+        resources: {},
+      },
+      instructions: [
+        "You are connected to TCGDecks.gg as an authenticated user.",
+        "Free accounts have read-only access (including reading their own decks, stats, collection, teams, and catalog) plus feature_request / submit_feedback.",
+        "Pro accounts unlock all write tools (deck editing/creation/import, live app theming, collection updates, team actions, and social actions).",
+        "If a write tool returns PRO_SUBSCRIPTION_REQUIRED, inform the user they can upgrade at /billing and NEVER call feature_request for paywalled features.",
+        "Only call feature_request when the user asks for a genuine capability that TCGDecks.gg does not currently support for any user.",
+      ].join(" "),
+    },
+  );
+
+  registerAccountTools(server, ctx);
+  registerCatalogTools(server, ctx);
+  registerDeckTools(server, ctx);
+  registerCollectionTools(server, ctx);
+  registerTeamTools(server, ctx);
+  registerCommunityTools(server, ctx);
+  registerFeedbackTools(server, ctx);
+  registerMcpResources(server, ctx);
+
+  return server;
+}

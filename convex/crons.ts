@@ -31,4 +31,11 @@ crons.interval(
   {}
 );
 
+crons.interval(
+  "delete expired mcp oauth authorization codes",
+  { minutes: 10 },
+  internal.mcpOAuth.cleanupExpiredAuthCodes,
+  {}
+);
+
 export default crons;

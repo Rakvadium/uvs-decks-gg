@@ -42,7 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { User, Palette, Moon, Sun, Monitor, ArrowLeft, Check, Mail, AtSign, Shield, Calendar, Sparkles, Filter, ChevronDown } from "lucide-react";
+import { User, Palette, Moon, Sun, Monitor, ArrowLeft, Check, Mail, AtSign, Shield, Calendar, Sparkles, Filter, ChevronDown, Terminal } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { validateUsername } from "@shared/username";
@@ -166,6 +166,7 @@ export default function SettingsPageClient() {
   const prefersReducedMotion = usePrefersReducedMotion();
   const router = useRouter();
   const user = useQuery(api.user.currentUser);
+  const billing = useQuery(api.billing.getMyBilling);
   const updateProfile = useMutation(api.user.updateProfile);
   const setProfanityFilterEnabled = useMutation(api.user.setProfanityFilterEnabled);
   const [, startProfanityFilterTransition] = useTransition();
@@ -752,6 +753,45 @@ export default function SettingsPageClient() {
                     {CHROME_OPTIONS.find((opt) => opt.id === chrome)?.description}
                   </p>
                 </div>
+              </CardContent>
+            </Card>
+          </m.div>
+
+          <m.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.25, delay: 0.12 }}
+          >
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Terminal className="h-5 w-5 text-primary" />
+                    <CardTitle>Subscription &amp; MCP Access</CardTitle>
+                  </div>
+                  {billing ? (
+                    <Badge tone={billing.entitlement.effectivePlan === "pro" ? "success" : "secondary"}>
+                      {billing.entitlement.effectivePlan === "pro" ? "Pro" : "Free"}
+                    </Badge>
+                  ) : null}
+                </div>
+                <CardDescription>
+                  Manage your Pro subscription and read/write permissions for connected AI agents.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">
+                  {billing?.entitlement.canUseMcpWrite
+                    ? "Full read and write MCP access is active on your account."
+                    : "Free read-only MCP access is included. Upgrade to Pro to unlock edits via MCP."}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => router.push("/billing")}
+                >
+                  Manage Billing
+                </Button>
               </CardContent>
             </Card>
           </m.div>

@@ -62,7 +62,7 @@ export type RouteDecision =
 
 /** Paths served on the apex host; everything else redirects to the default game host. */
 const APEX_EXACT_PATHS = new Set(["/", "/sign-in", "/sign-up"]);
-const APEX_PREFIXES = ["/auth", "/api"];
+const APEX_PREFIXES = ["/auth", "/api", "/oauth"];
 
 export function isApexPath(pathname: string): boolean {
   if (APEX_EXACT_PATHS.has(pathname)) {

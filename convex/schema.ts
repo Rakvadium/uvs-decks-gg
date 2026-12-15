@@ -8,6 +8,11 @@ import {
   cardDraftStatusValidator,
   colorSchemeValidator,
   colorSourceValidator,
+  entitlementOverrideValidator,
+  mcpFeatureRequestCategoryValidator,
+  mcpFeatureRequestDeliveryStatusValidator,
+  subscriptionPlanValidator,
+  subscriptionStatusValidator,
   userFeedbackKindValidator,
   deckBuilderUiStateV1Validator,
   deckSetupValidator,
@@ -540,10 +545,23 @@ export default defineSchema({
 
   subscriptions: defineTable({
     userId: v.id("users"),
-    plan: v.string(),
-    status: v.string(),
+    plan: subscriptionPlanValidator,
+    status: subscriptionStatusValidator,
     expiresAt: v.optional(v.number()),
-  }).index("by_user", ["userId"]),
+    stripeCustomerId: v.optional(v.string()),
+    stripeSubscriptionId: v.optional(v.string()),
+    stripePriceId: v.optional(v.string()),
+    currentPeriodEnd: v.optional(v.number()),
+    cancelAtPeriodEnd: v.optional(v.boolean()),
+    entitlementOverride: v.optional(entitlementOverrideValidator),
+    overrideReason: v.optional(v.string()),
+    overrideSetBy: v.optional(v.id("users")),
+    overrideSetAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_stripeCustomerId", ["stripeCustomerId"])
+    .index("by_stripeSubscriptionId", ["stripeSubscriptionId"]),
 
   deckLikes: defineTable({
     userId: v.id("users"),
@@ -783,4 +801,67 @@ export default defineSchema({
     isAnonymous: v.boolean(),
     userId: v.optional(v.id("users")),
   }),
+
+  oauthClients: defineTable({
+    clientId: v.string(),
+    clientSecretHash: v.optional(v.string()),
+    clientName: v.string(),
+    redirectUris: v.array(v.string()),
+    grantTypes: v.array(v.string()),
+    responseTypes: v.array(v.string()),
+    tokenEndpointAuthMethod: v.string(),
+    createdAt: v.number(),
+    lastUsedAt: v.optional(v.number()),
+  }).index("by_clientId", ["clientId"]),
+
+  oauthAuthCodes: defineTable({
+    codeHash: v.string(),
+    clientId: v.string(),
+    userId: v.id("users"),
+    redirectUri: v.string(),
+    codeChallenge: v.string(),
+    codeChallengeMethod: v.literal("S256"),
+    scope: v.string(),
+    resource: v.optional(v.string()),
+    expiresAt: v.number(),
+    usedAt: v.optional(v.number()),
+  })
+    .index("by_codeHash", ["codeHash"])
+    .index("by_expiresAt", ["expiresAt"]),
+
+  oauthTokens: defineTable({
+    accessTokenHash: v.string(),
+    refreshTokenHash: v.optional(v.string()),
+    clientId: v.string(),
+    clientName: v.string(),
+    userId: v.id("users"),
+    scope: v.string(),
+    resource: v.optional(v.string()),
+    accessExpiresAt: v.number(),
+    refreshExpiresAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    lastUsedAt: v.optional(v.number()),
+  })
+    .index("by_accessTokenHash", ["accessTokenHash"])
+    .index("by_refreshTokenHash", ["refreshTokenHash"])
+    .index("by_user", ["userId"])
+    .index("by_accessExpiresAt", ["accessExpiresAt"]),
+
+  mcpFeatureRequests: defineTable({
+    userId: v.id("users"),
+    title: v.string(),
+    userIntent: v.string(),
+    missingCapability: v.string(),
+    game: v.optional(v.union(gameIdValidator, v.literal("all"))),
+    category: mcpFeatureRequestCategoryValidator,
+    planAtSubmission: subscriptionPlanValidator,
+    deliveryStatus: mcpFeatureRequestDeliveryStatusValidator,
+    deliveryChannel: v.optional(v.union(v.literal("email"), v.literal("webhook"))),
+    deliveryError: v.optional(v.string()),
+    deliveredAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_createdAt", ["createdAt"]),
 });

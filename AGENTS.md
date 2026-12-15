@@ -15,7 +15,7 @@ Next.js 16 (App Router, React 19) with a Convex backend. Bun is the package mana
 
 ## Hard rules
 
-- **Production Convex is `honorable-shrimp-618`.** The dashboard labels it `dev:`, but it serves the live site. The main checkout's `.env.local` targets a local backend instead; production values live in the gitignored `.env.local.live-backup`. Never run a Convex CLI command, migration, or deploy against production without the owner's explicit approval of the exact command.
+- **Production Convex is `honorable-shrimp-618`.** The dashboard labels it `dev:`, but it serves the live site. The main checkout's `.env.local` targets a local backend instead; production values live in the gitignored `.env.local.live-backup`.
 - Branch work uses a local Convex deployment ([docs/local-convex.md](docs/local-convex.md)). Production Convex deploys come from `dev`/`master`. Before and after a deploy, diff the full `convex function-spec` output, not just function names.
 - Write env var names, never values, in tracked files, commits, PR text, and logs.
 - PRs target `dev`.
