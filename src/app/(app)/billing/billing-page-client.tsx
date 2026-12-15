@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Check,
+  Copy,
   CreditCard,
   ExternalLink,
   KeyRound,
+  Link2,
   Lock,
   Shield,
   Sparkles,
@@ -38,6 +40,7 @@ import {
   FloatingPageTitle,
 } from "@/components/shell/floating-page-bar";
 import { useStartAuth } from "@/components/auth/use-start-auth";
+import { buildMcpConnectInfo, type McpConnectInfo } from "@/lib/mcp/connect-info";
 
 interface StripeStatusResponse {
   checkoutConfigured: boolean;
@@ -68,35 +71,191 @@ function formatPeriodDate(timestampMs: number): string {
   });
 }
 
-function BillingAuthRequiredState() {
+const EMPTY_SUBSCRIBE = () => () => {};
+
+function readClientOriginSnapshot(): string {
+  return `${window.location.protocol}//${window.location.host}`;
+}
+
+function useMcpConnectInfo(): McpConnectInfo {
+  const originSnapshot = useSyncExternalStore(
+    EMPTY_SUBSCRIBE,
+    readClientOriginSnapshot,
+    () => "",
+  );
+  return useMemo(() => {
+    if (!originSnapshot) return buildMcpConnectInfo();
+    const parsed = new URL(originSnapshot);
+    return buildMcpConnectInfo(parsed.host, parsed.protocol);
+  }, [originSnapshot]);
+}
+
+function CopyableRow({
+  label,
+  value,
+  copyLabel,
+}: {
+  label: string;
+  value: string;
+  copyLabel: string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      toast.success(`${copyLabel} copied to clipboard.`);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Could not access clipboard. Select and copy manually.");
+    }
+  };
+
+  return (
+    <Panel className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="chrome-label-case text-xs text-muted-foreground">{label}</p>
+        <p className="break-all text-sm font-medium text-foreground">{value}</p>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => void handleCopy()}
+        className="shrink-0 gap-1.5"
+      >
+        {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+        {copied ? "Copied" : "Copy"}
+      </Button>
+    </Panel>
+  );
+}
+
+function McpConnectCard({ connectInfo }: { connectInfo: McpConnectInfo }) {
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Link2 className="h-5 w-5 text-primary" />
+            <CardTitle>Connect Your AI Client</CardTitle>
+          </div>
+          <Badge tone="info">Streamable HTTP · OAuth 2.1</Badge>
+        </div>
+        <CardDescription>
+          Works on both Free (read-only) and Pro (read + write) accounts. Your client will open
+          TCGDecks.gg in your browser to sign in automatically.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <CopyableRow
+          label="MCP Server URL"
+          value={connectInfo.mcpUrl}
+          copyLabel="MCP Server URL"
+        />
+        <CopyableRow
+          label="Claude Code"
+          value={connectInfo.claudeCodeCommand}
+          copyLabel="Claude Code command"
+        />
+        <CopyableRow
+          label="Codex"
+          value={connectInfo.codexCommand}
+          copyLabel="Codex command"
+        />
+        <Banner>
+          <Terminal className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span>
+            Using Claude.ai, Claude Desktop, ChatGPT, Cursor, or another MCP client? Add{" "}
+            <span className="font-medium text-foreground">{connectInfo.mcpUrl}</span> as a
+            Remote MCP (Streamable HTTP) server and approve the OAuth prompt when your browser
+            opens.
+          </span>
+        </Banner>
+      </CardContent>
+    </Card>
+  );
+}
+
+function TierComparisonCards() {
+  return (
+    <div className="grid gap-6 md:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle>Free Tier</CardTitle>
+            <Badge tone="secondary">Included</Badge>
+          </div>
+          <CardDescription>
+            Read-only MCP access for every signed-in account.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="space-y-2.5 text-sm text-muted-foreground">
+            {FREE_CAPABILITIES.map((item) => (
+              <li key={item} className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle>Pro Subscription</CardTitle>
+            <Badge tone="default">Read + Write</Badge>
+          </div>
+          <CardDescription>
+            Full headless deckbuilder, live theming, and team tools.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="space-y-2.5 text-sm text-muted-foreground">
+            {PRO_CAPABILITIES.map((item) => (
+              <li key={item} className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function BillingSignedOutCard() {
   const startAuth = useStartAuth();
 
   return (
-    <div className="flex min-h-[40vh] items-center justify-center px-4">
-      <div className="space-y-4 text-center">
-        <div
-          className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-lg border border-primary-soft"
-          style={{ boxShadow: "var(--chrome-deck-state-icon-shadow)" }}
-        >
-          <Lock className="h-10 w-10 text-primary" />
+    <Card>
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <Lock className="h-5 w-5 text-primary" />
+          <CardTitle>Sign in to manage your subscription</CardTitle>
         </div>
-        <p className="chrome-label-case text-muted-foreground">
-          Sign in to manage billing &amp; MCP access
-        </p>
-        <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-          Check your Free or Pro MCP entitlement, upgrade via Stripe, or manage an existing subscription.
-        </p>
-        <Button variant="default" className="mt-4" onClick={() => startAuth()}>
+        <CardDescription>
+          Check your Free or Pro MCP entitlement, upgrade via Stripe, or revoke connected AI
+          clients after signing in.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button variant="default" onClick={() => startAuth()}>
           Sign In
         </Button>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
 export default function BillingPageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const connectInfo = useMcpConnectInfo();
   const billing = useQuery(api.billing.getMyBilling);
   const connectedApps = useQuery(api.mcpOAuth.listMyConnectedApps);
   const setEntitlementOverride = useMutation(api.billing.setEntitlementOverride);
@@ -244,7 +403,17 @@ export default function BillingPageClient() {
     return (
       <FloatingPageLayout bar={headerBar} pageWash="fade">
         <div className="container mx-auto max-w-4xl px-4 pb-8">
-          <BillingAuthRequiredState />
+          <div className="mb-8">
+            <PageHeading>Billing &amp; MCP Access</PageHeading>
+            <p className="mt-1 text-muted-foreground">
+              Connect Claude Code, Codex, or other MCP clients to your TCGDecks.gg account.
+            </p>
+          </div>
+          <div className="space-y-6">
+            <BillingSignedOutCard />
+            <McpConnectCard connectInfo={connectInfo} />
+            <TierComparisonCards />
+          </div>
         </div>
       </FloatingPageLayout>
     );
@@ -379,122 +548,79 @@ export default function BillingPageClient() {
             </CardContent>
           </Card>
 
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle>Free Tier</CardTitle>
-                  <Badge tone="secondary">Included</Badge>
-                </div>
-                <CardDescription>
-                  Read-only MCP access for every signed-in account.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2.5 text-sm text-muted-foreground">
-                  {FREE_CAPABILITIES.map((item) => (
-                    <li key={item} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
+          <McpConnectCard connectInfo={connectInfo} />
 
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle>Pro Subscription</CardTitle>
-                  <Badge tone="default">Read + Write</Badge>
-                </div>
-                <CardDescription>
-                  Full headless deckbuilder, live theming, and team tools.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2.5 text-sm text-muted-foreground">
-                  {PRO_CAPABILITIES.map((item) => (
-                    <li key={item} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
+          <TierComparisonCards />
 
-            <Card>
-              <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="h-5 w-5 text-primary" />
-                    <CardTitle>Connected MCP Apps</CardTitle>
-                  </div>
-                  {connectedApps && connectedApps.length > 0 ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busyAction !== null}
-                      onClick={() => void handleRevokeAll()}
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="h-5 w-5 text-primary" />
+                  <CardTitle>Connected MCP Apps</CardTitle>
+                </div>
+                {connectedApps && connectedApps.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleRevokeAll()}
+                  >
+                    Revoke All
+                  </Button>
+                ) : null}
+              </div>
+              <CardDescription>
+                AI assistants and clients currently authorized via OAuth 2.1.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {connectedApps === undefined ? (
+                <LoadingState label="Loading connected apps..." />
+              ) : connectedApps.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No MCP clients connected yet. Use the server URL above to connect Claude Code,
+                  Codex, or any OAuth-compatible MCP client.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {connectedApps.map((app) => (
+                    <Panel
+                      key={app._id}
+                      className="flex flex-wrap items-center justify-between gap-3 p-4"
                     >
-                      Revoke All
-                    </Button>
-                  ) : null}
-                </div>
-                <CardDescription>
-                  AI assistants and clients currently authorized via OAuth 2.1.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {connectedApps === undefined ? (
-                  <LoadingState label="Loading connected apps..." />
-                ) : connectedApps.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No MCP clients connected yet. Add{" "}
-                    <span className="font-medium text-foreground">/api/mcp</span> in Claude Code,
-                    Codex, or any OAuth-compatible MCP client to connect.
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {connectedApps.map((app) => (
-                      <Panel
-                        key={app._id}
-                        className="flex flex-wrap items-center justify-between gap-3 p-4"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-medium text-foreground">{app.clientName}</p>
-                            <Badge tone="outline" size="sm">
-                              {app.scope}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            Connected {formatPeriodDate(app.createdAt)}
-                            {app.lastUsedAt
-                              ? ` · Last used ${formatPeriodDate(app.lastUsedAt)}`
-                              : ""}
-                          </p>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-medium text-foreground">{app.clientName}</p>
+                          <Badge tone="outline" size="sm">
+                            {app.scope}
+                          </Badge>
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={busyAction !== null}
-                          onClick={() => void handleRevokeToken(app._id, app.clientName)}
-                          className="gap-1.5"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Revoke
-                        </Button>
-                      </Panel>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                        <p className="text-xs text-muted-foreground">
+                          Connected {formatPeriodDate(app.createdAt)}
+                          {app.lastUsedAt
+                            ? ` · Last used ${formatPeriodDate(app.lastUsedAt)}`
+                            : ""}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busyAction !== null}
+                        onClick={() => void handleRevokeToken(app._id, app.clientName)}
+                        className="gap-1.5"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Revoke
+                      </Button>
+                    </Panel>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {billing.isAdmin ? (
             <Card>
