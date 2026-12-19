@@ -97,6 +97,19 @@ describe("normalizeOfficialCards", () => {
     expect(again.cards).toHaveLength(result.cards.length);
   });
 
+  test("Burn Bright printings use the published set code and image directory", () => {
+    const card = raw[0];
+    const printing = {
+      ...card.printings[0],
+      language: "en",
+      collector_number: "017",
+      set: { code: "SET-EDGERUNNERS-BURN-BRIGHT", name: "Edgerunners: Burn Bright" },
+    };
+    const out = normalizeOfficialCards([{ ...card, printings: [printing] }]);
+    expect(out.warnings).toEqual([]);
+    expect(out.cards[0]).toMatchObject({ setCode: "EBB", setNumber: 10, imageUrl: "ebb/017.webp" });
+  });
+
   test("unmapped sets fall back with a warning", () => {
     const card = structuredClone(raw[2]);
     card.id = "x";

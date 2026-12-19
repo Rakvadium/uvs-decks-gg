@@ -22,7 +22,10 @@ interface GameContextValue {
 const GameContext = createContext<GameContextValue>({
   game: DEFAULT_GAME_ID,
   hostKind: "standalone",
-  module: getClientGameModule(DEFAULT_GAME_ID),
+  // The registry imports UI components that import this context. Read it only at render time.
+  get module() {
+    return getClientGameModule(DEFAULT_GAME_ID);
+  },
   brand: getHostBrand("standalone", DEFAULT_GAME_ID),
   switcher: null,
 });

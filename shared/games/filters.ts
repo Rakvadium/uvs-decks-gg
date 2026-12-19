@@ -118,6 +118,8 @@ export interface GameFilterDefinition {
    * found in the catalog (`cards.keywords`, pipe-delimited, `Name: n` suffixes dropped).
    */
   keywordOptions?: readonly string[];
+  /** Map a printed keyword with a rating or restriction to its picker option. */
+  keywordName?: (token: string) => string;
 }
 
 export interface GameFilterGroupLayout {
