@@ -171,21 +171,8 @@ export default defineSchema({
     .index("by_game_and_type_and_name", ["game", "type", "name"])
     .index("by_game_and_oracleId", ["game", "oracleId"])
     .index("by_game_and_setName", ["game", "setName"])
-    .index("by_setCode_and_collectorNumber", ["setCode", "collectorNumber"])
-    .index("by_setCode_and_name", ["setCode", "name"])
-    .index("by_setName", ["setName"])
-    .index("by_setNumber", ["setNumber"])
-    .index("by_rarity", ["rarity"])
-    .index("by_type", ["type"])
-    .index("by_type_and_name", ["type", "name"])
-    .index("by_difficulty", ["difficulty"])
-    .index("by_oracleId", ["oracleId"])
     .index("by_backCardId", ["backCardId"])
     .index("by_frontCardId", ["frontCardId"])
-    .index("by_isVariant", ["isVariant"])
-    .index("by_collectorNumber", ["collectorNumber"])
-    .index("by_control", ["control"])
-    .index("by_speed", ["speed"])
     .searchIndex("search_tier1_name", {
       searchField: "searchName",
       filterFields: ["game"],
