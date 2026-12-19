@@ -1,3 +1,5 @@
+import { UVS_CHARACTER_TRAITS, UVS_KEYWORD_LIST, UVS_KEYWORD_TRAITS, uvsKeywordName } from "@shared/games/uvs/keywords";
+
 export const IMAGE_BASE_URL = "https://www.uvsdecks.gg/storage/v1/object/public/tcgdecks/universus";
 
 export type UniversusSymbol =
@@ -298,6 +300,12 @@ export const UNIVERSUS_KEYWORD_ABILITIES: KeywordDefinition[] = [
     description: "Enhance Discard 1 or more momentum: This attack gets +X damage for each card used to pay the cost of this ability. X equals the rating of the Powerful keyword granting this ability.",
   },
   {
+    name: "Quest",
+    category: "ability",
+    timing: "response",
+    description: "Response: After this attack is blocked, add Quest counters to your character equal to this ability's rating.",
+  },
+  {
     name: "Safe",
     category: "ability",
     timing: "form",
@@ -341,70 +349,13 @@ export const UNIVERSUS_KEYWORD_ABILITIES: KeywordDefinition[] = [
   },
 ];
 
-export const UNIVERSUS_KEYWORD_TRAITS: KeywordDefinition[] = [
-  { name: "Ally", category: "trait" },
-  { name: "Armor", category: "trait" },
-  { name: "Charge", category: "trait" },
-  { name: "Diplomacy", category: "trait" },
-  { name: "Doopler", category: "trait" },
-  { name: "Fury", category: "trait" },
-  { name: "Kick", category: "trait" },
-  { name: "Pizza", category: "trait" },
-  { name: "Punch", category: "trait" },
-  { name: "Ranged", category: "trait" },
-  { name: "Scheme", category: "trait" },
-  { name: "Ship", category: "trait" },
-  { name: "Slam", category: "trait" },
-  { name: "Spell", category: "trait" },
-  { name: "Taunt", category: "trait" },
-  { name: "Tech", category: "trait" },
-  { name: "Titan", category: "trait" },
-  { name: "Vestige", category: "trait" },
-  { name: "Weapon", category: "trait" },
-  { name: "XP", category: "trait" },
-];
+export const UNIVERSUS_KEYWORD_TRAITS: KeywordDefinition[] = UVS_KEYWORD_TRAITS.map(
+  (name) => ({ name, category: "trait" })
+);
 
-export const UNIVERSUS_CHARACTER_TRAITS: KeywordDefinition[] = [
-  { name: "1-A", category: "character" },
-  { name: "1-B", category: "character" },
-  { name: "Big 3", category: "character" },
-  { name: "Brawler", category: "character" },
-  { name: "Champion", category: "character" },
-  { name: "E-Rank", category: "character" },
-  { name: "Ensign", category: "character" },
-  { name: "Garrison", category: "character" },
-  { name: "Giant", category: "character" },
-  { name: "Healer", category: "character" },
-  { name: "Hunter", category: "character" },
-  { name: "Inventor", category: "character" },
-  { name: "My Hero Academia: League of Villains", category: "character" },
-  { name: "Lurkers", category: "character" },
-  { name: "Mighty Nein", category: "character" },
-  { name: "Military Police Brigade", category: "character" },
-  { name: "Monster", category: "character" },
-  { name: "Mutant", category: "character" },
-  { name: "Nomu", category: "character" },
-  { name: "Pirate", category: "character" },
-  { name: "Pro Hero", category: "character" },
-  { name: "Samurai", category: "character" },
-  { name: "Scout", category: "character" },
-  { name: "Shie Hassaikai", category: "character" },
-  { name: "Shiketsu", category: "character" },
-  { name: "Student", category: "character" },
-  { name: "Survey Corps", category: "character" },
-  { name: "Teacher", category: "character" },
-  { name: "Team Masho", category: "character" },
-  { name: "Team Rokuyokai", category: "character" },
-  { name: "Team Toguro", category: "character" },
-  { name: "Team Urameshi", category: "character" },
-  { name: "Team Uraotogi", category: "character" },
-  { name: "Thief", category: "character" },
-  { name: "Titan", category: "character" },
-  { name: "Vampire", category: "character" },
-  { name: "Villain", category: "character" },
-  { name: "Vox Machina", category: "character" },
-  { name: "Warrior", category: "character" },
-];
+export const UNIVERSUS_CHARACTER_TRAITS: KeywordDefinition[] = UVS_CHARACTER_TRAITS.map(
+  (name) => ({ name, category: "character" })
+);
 
 export const UNIVERSUS_ALL_KEYWORDS: KeywordDefinition[] = [
   ...UNIVERSUS_KEYWORD_ABILITIES,
@@ -412,7 +363,7 @@ export const UNIVERSUS_ALL_KEYWORDS: KeywordDefinition[] = [
   ...UNIVERSUS_CHARACTER_TRAITS,
 ];
 
-export const UNIVERSUS_KEYWORDS = UNIVERSUS_ALL_KEYWORDS.map(k => k.name);
+export const UNIVERSUS_KEYWORDS = UVS_KEYWORD_LIST;
 
 export const UNIVERSUS_SYMBOL_DISPLAY: Record<UniversusSymbol, string> = {
   air: "Air",
@@ -596,7 +547,7 @@ export const UNIVERSUS_CONFIG = {
 } as const;
 
 export function getKeywordDefinition(keyword: string): KeywordDefinition | undefined {
-  const baseName = keyword.split(/[\s:]+/)[0];
+  const baseName = uvsKeywordName(keyword);
   return UNIVERSUS_ALL_KEYWORDS.find(
     k => k.name.toLowerCase() === baseName.toLowerCase()
   );

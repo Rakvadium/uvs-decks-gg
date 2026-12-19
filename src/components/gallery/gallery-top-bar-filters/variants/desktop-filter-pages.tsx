@@ -21,8 +21,6 @@ import { OptionTile } from "@/components/ui/option-tile";
 import { SearchField } from "@/components/ui/search-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
-const compactChipClassName = "w-[100px] justify-center";
-
 export function GalleryDesktopFilterSetsPage() {
   const { filters, setOptions, toggleStringFilter } = useGalleryFilterDialogContext();
   const [query, setQuery] = useState("");
@@ -89,17 +87,18 @@ export function GalleryDesktopFilterKeywordsPage() {
   const { filters, meta, toggleStringFilter } = useGalleryFilterDialogContext();
   const [query, setQuery] = useState("");
   const selected = filters.keywords ?? [];
-  const keywords = meta.uniqueValues?.keywords ?? [];
+  const keywords = meta.uniqueValues?.keywords;
 
   const visible = useMemo(() => {
+    if (!keywords) return [];
     const q = query.trim().toLowerCase();
     if (!q) return keywords;
     return keywords.filter((keyword) => keyword.toLowerCase().includes(q));
   }, [keywords, query]);
 
   return (
-    <div className="px-4 pb-4 pt-3">
-      <div className="mb-3">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 px-4 py-3">
         <SearchField
           value={query}
           onValueChange={setQuery}
@@ -108,14 +107,14 @@ export function GalleryDesktopFilterKeywordsPage() {
         />
       </div>
       {visible.length > 0 ? (
-        <div className="grid grid-cols-[repeat(6,100px)] gap-1.5">
+        <div className="flex min-h-0 w-[42rem] max-w-full flex-wrap gap-1.5 overflow-y-auto overscroll-contain px-4 pb-4">
           {visible.map((keyword) => (
             <FilterChip
               key={keyword}
               label={keyword}
               selected={selected.includes(keyword)}
               size="xs"
-              className={compactChipClassName}
+              className="min-w-24 justify-center"
               onClick={() => toggleStringFilter("keywords", keyword)}
             />
           ))}

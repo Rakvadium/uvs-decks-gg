@@ -358,14 +358,15 @@ export function getUniqueValues(
   };
 }
 
-export function cardHasKeyword(card: CachedCard, keyword: string): boolean {
+export function cardHasKeyword(card: CachedCard, keyword: string, normalize = keywordName): boolean {
   if (!card.keywords) return false;
-  const cardKeywords = card.keywords.split("|").map(kw => kw.trim());
-  return cardKeywords.some(kw => kw === keyword || kw.startsWith(`${keyword}:`));
+  return splitPipeList(card.keywords).some(
+    (token) => token === keyword || token.startsWith(`${keyword}:`) || normalize(token) === keyword
+  );
 }
 
 export function cardHasSymbol(card: CachedCard, symbol: string): boolean {
   if (!card.symbols) return false;
   const cardSymbols = card.symbols.split("|").map(s => s.trim());
   return cardSymbols.some(s => s.toLowerCase() === symbol.toLowerCase());
-} 
+}
