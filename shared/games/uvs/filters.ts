@@ -10,7 +10,7 @@ import type {
   StatRangeFilterFields,
   ZoneFilterFields,
 } from "../filters";
-import { UVS_KEYWORD_LIST } from "./keywords";
+import { UVS_KEYWORD_LIST, uvsKeywordName } from "./keywords";
 
 export const UVS_FILTER_GROUPS = [
   { id: "general", label: "General" },
@@ -68,6 +68,7 @@ export const UVS_FILTER_DEFINITION: GameFilterDefinition = {
   statParamOrder: UVS_STAT_FILTER_KEYS,
   zoneParamOrder: UVS_ZONE_FILTER_KEYS,
   keywordOptions: UVS_KEYWORD_LIST,
+  keywordName: uvsKeywordName,
 };
 
 /** Stat, range, and zone fields of the persisted `CardFilters` shape. */

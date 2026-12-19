@@ -533,9 +533,9 @@ export function filterCards(
     if (hasKeywordFilter) {
       if (!card.keywords) continue;
       if (keywordMatchAll) {
-        if (!keywordFilters!.every((k) => cardHasKeyword(card, k))) continue;
+        if (!keywordFilters!.every((k) => cardHasKeyword(card, k, filterDefinition.keywordName))) continue;
       } else {
-        if (!keywordFilters!.some((k) => cardHasKeyword(card, k))) continue;
+        if (!keywordFilters!.some((k) => cardHasKeyword(card, k, filterDefinition.keywordName))) continue;
       }
     }
 

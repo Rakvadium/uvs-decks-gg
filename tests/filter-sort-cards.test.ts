@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { UVS_FILTER_DEFINITION } from "../shared/games/uvs/filters";
 import { filterCards, paginateCards, sortCards } from "../src/lib/universus/use-universus-cards";
-import type { CachedCard } from "../src/lib/universus/card-store";
+import { getUniqueValues, type CachedCard } from "../src/lib/universus/card-store";
+import { UNIVERSUS_ALL_KEYWORDS, UNIVERSUS_KEYWORDS } from "../src/games/uvs/config";
 import type { CardFilters, StatFilterValue } from "../src/providers/UIStateProvider";
 import type { Id } from "../convex/_generated/dataModel";
 
@@ -149,6 +150,36 @@ describe("symbols", () => {
 });
 
 describe("keywords", () => {
+  test("gallery and card editor offer the same distinct abilities and traits", () => {
+    const options = getUniqueValues([], UVS_FILTER_DEFINITION).keywords;
+    expect(options).toEqual(UNIVERSUS_KEYWORDS);
+    expect(options.length).toBe(new Set(options).size);
+    for (const { name } of UNIVERSUS_ALL_KEYWORDS) expect(options).toContain(name);
+    for (const name of [
+      "Armor", "Doopler", "Party", "Psycho", "Quest", "Shadow", "Ship",
+      "Mage", "Assassin", "Brawler", "Entertainer", "Pactbound",
+    ]) {
+      expect(options).toContain(name);
+    }
+  });
+
+  test("picker names match rated abilities, conditions and multi-word traits", () => {
+    const examples = [
+      card("quest", { keywords: "Quest: 4|Spell" }),
+      card("combo", { keywords: "Combo (Kick)|EX 2" }),
+      card("only", { keywords: "Ryu Only|Powerful: X" }),
+      card("trait", { keywords: "Big 3|Student" }),
+      card("restricted", { keywords: "Deadlock Stun: 2" }),
+      card("legacy", { keywords: "Bell's Hells|E Rank|Team Rokuyukai" }),
+    ];
+    expect(run(examples, { keywords: ["Quest", "Only"] })).toEqual(["quest", "only"]);
+    expect(run(examples, { keywords: ["Combo", "EX"], keywordMatchAll: true })).toEqual(["combo"]);
+    expect(run(examples, { keywords: ["Kick"] })).toEqual([]);
+    expect(run(examples, { keywords: ["Big 3"] })).toEqual(["trait"]);
+    expect(run(examples, { keywords: ["Stun"] })).toEqual(["restricted"]);
+    expect(run(examples, { keywords: ["Bells Hells", "E-Rank", "Team Rokuyokai"], keywordMatchAll: true })).toEqual(["legacy"]);
+  });
+
   const cards = [
     card("a", { keywords: "Breaker: 2|Flash" }),
     card("b", { keywords: "Flash" }),

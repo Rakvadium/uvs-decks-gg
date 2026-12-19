@@ -184,7 +184,7 @@ function AnchoredFilterPanelBody({
   onClose: () => void;
 }) {
   const { page, direction } = useGalleryMobileFilterNav();
-  const scrollsInside = page === "sets" || page === "tags";
+  const scrollsInside = page === "sets" || page === "keywords" || page === "tags";
 
   return (
     <div

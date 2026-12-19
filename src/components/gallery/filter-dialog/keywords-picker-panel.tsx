@@ -24,7 +24,7 @@ export function KeywordsPickerPanel({
   plain = false,
 }: KeywordsPickerPanelProps) {
   const keywordGrid = (
-    <div className="grid grid-cols-5 gap-1">
+    <div className="flex flex-wrap gap-1">
       {keywords.map((keyword) => {
         const selected = selectedKeywords.includes(keyword);
 
@@ -33,7 +33,7 @@ export function KeywordsPickerPanel({
             key={keyword}
             variant={selected ? "default" : "outline"}
             className={cn(
-              "w-full cursor-pointer justify-center truncate px-1 py-0.5 text-[10px] transition-colors",
+              "min-w-16 cursor-pointer justify-center px-1 py-0.5 text-[10px] transition-colors",
               selected && "shadow-[var(--chrome-filter-tile-shadow-selected)]"
             )}
             onClick={() => onToggleKeyword(keyword)}
