@@ -68,8 +68,6 @@ function passwordProfile(params: Record<string, unknown>): { email: string } | {
 }
 
 function assertPasswordRequirements(password: string) {
-  // Prehashed values were validated in plain text before hashing (see `authorize` below).
-  if (isPrehashedSecret(password)) return;
   const message = passwordRequirementError(password);
   if (message) {
     throw new ConvexError(message);
@@ -78,7 +76,10 @@ function assertPasswordRequirements(password: string) {
 
 const basePasswordProvider = Password({
   profile: passwordProfile,
-  validatePasswordRequirements: assertPasswordRequirements,
+  validatePasswordRequirements(secret) {
+    // Only this inner provider receives values prepared by the action.
+    if (!isPrehashedSecret(secret)) assertPasswordRequirements(secret);
+  },
   reset: ResendOTPPasswordReset,
   crypto: passwordCrypto,
 });
@@ -130,8 +131,9 @@ const passwordProvider = (() => {
     }
 
     const field = flow === "signUp" ? "password" : flow === "reset-verification" ? "newPassword" : null;
-    const plain = field === null ? undefined : params[field];
-    if (field !== null && typeof plain === "string") {
+    if (field !== null) {
+      const plain = params[field];
+      if (typeof plain !== "string") throw new ConvexError("Password is required.");
       assertPasswordRequirements(plain);
       const hashed = toPrehashedSecret(await hashPassword(plain));
       return baseAuthorize({ ...params, [field]: hashed }, ctx);
