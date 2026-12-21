@@ -7,11 +7,9 @@ import { z } from "zod";
 import { internal } from "./_generated/api";
 import { rateLimiter } from "./rateLimit";
 import {
-  hashPassword,
   isPrehashedSecret,
   passwordCrypto,
   toPrehashedSecret,
-  verifyPasswordHash,
 } from "./lib/passwordProvider";
 import { passwordRequirementError } from "./lib/password";
 import { isReservedAgentEmail } from "./lib/reservedIdentity";
@@ -92,13 +90,9 @@ type PasswordOptions = {
 };
 
 /**
- * Convex Auth hashes and verifies passwords inside its `auth:store` mutation, which Convex
- * hard-limits to 1s of execution; Scrypt can blow past that (production sign-in timed out).
- * Actions have no such limit, so the sign-in action does the Scrypt work itself:
- *  - signIn: look up the stored hash, rate-limit, verify here, return the user.
- *  - signUp / reset-verification: validate, hash here, and hand the mutation a prehashed
- *    value (`passwordCrypto.hashSecret` stores it verbatim).
- * Hash format is unchanged (lucia Scrypt), so existing accounts keep working.
+ * Run native Scrypt in internal Node actions. The default runtime's JS implementation
+ * took 14 seconds in production and exceeded the auth:store mutation's time limit.
+ * Only prepared credentials reach the storage mutation on sign-up and reset.
  */
 const passwordProvider = (() => {
   const base = basePasswordProvider as unknown as { options: PasswordOptions } & Record<string, unknown>;
@@ -122,7 +116,11 @@ const passwordProvider = (() => {
       if (!limit.ok) {
         throw new Error("Invalid credentials");
       }
-      if (!(await verifyPasswordHash(credential.secret, password.normalize("NFKC")))) {
+      const verified = await ctx.runAction(internal.passwordActions.verify, {
+        hash: credential.secret,
+        password,
+      });
+      if (!verified) {
         await rateLimiter.limit(ctx, "passwordSignInFailure", { key });
         throw new Error("Invalid credentials");
       }
@@ -135,8 +133,8 @@ const passwordProvider = (() => {
       const plain = params[field];
       if (typeof plain !== "string") throw new ConvexError("Password is required.");
       assertPasswordRequirements(plain);
-      const hashed = toPrehashedSecret(await hashPassword(plain));
-      return baseAuthorize({ ...params, [field]: hashed }, ctx);
+      const hash = await ctx.runAction(internal.passwordActions.hash, { password: plain });
+      return baseAuthorize({ ...params, [field]: toPrehashedSecret(hash) }, ctx);
     }
     return baseAuthorize(params, ctx);
   };

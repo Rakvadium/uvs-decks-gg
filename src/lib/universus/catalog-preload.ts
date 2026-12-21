@@ -4,7 +4,7 @@
  * (src/lib/universus/catalog-prefetch.ts has the client side).
  */
 import type { GameId } from "@shared/games/types";
-import { catalogProxyPath } from "./static-catalog";
+import { catalogProxyPath } from "./catalog-proxy-path";
 
 /** A slow lookup must not hold up the page; the client then downloads the catalog itself. */
 const LOOKUP_TIMEOUT_MS = 200;

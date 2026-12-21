@@ -1,4 +1,5 @@
 import type { CachedCard } from "./card-store";
+import { catalogProxyPath } from "./catalog-proxy-path";
 
 const R2_FETCH_TIMEOUT_MS = 10_000;
 const MAX_DECOMPRESSED_BYTES = 32 * 1024 * 1024;
@@ -66,16 +67,6 @@ function parseStaticCatalog(jsonText: string): CachedCard[] {
     cards.push(row);
   }
   return cards;
-}
-
-/** Same-origin path for a catalog URL (`next.config.ts` rewrites `/catalog-proxy/*` to R2). */
-export function catalogProxyPath(catalogUrl: string): string | null {
-  try {
-    const { pathname } = new URL(catalogUrl);
-    return pathname.startsWith("/catalog/") ? `/catalog-proxy/${pathname.slice("/catalog/".length)}` : null;
-  } catch {
-    return null;
-  }
 }
 
 async function fetchCatalogBytes(url: string): Promise<ArrayBuffer> {

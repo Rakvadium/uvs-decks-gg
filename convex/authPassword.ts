@@ -5,11 +5,7 @@ import { internalQuery } from "./_generated/server";
 const PASSWORD_PROVIDER_ID = "password";
 
 /**
- * Reads the stored password hash for an email so the sign-in *action* can verify it.
- *
- * Convex Auth verifies passwords inside the `auth:store` mutation, which has a hard 1s
- * limit; Scrypt can exceed that. Actions have no such limit, so verification happens there
- * (see `convex/lib/passwordProvider.ts`).
+ * The sign-in action checks the account rate limit before calling passwordActions.verify.
  */
 export const getPasswordCredential = internalQuery({
   args: { email: v.string() },
