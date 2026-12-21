@@ -5,7 +5,7 @@ import { requireGameFeature } from "@/lib/routing/game-feature-route";
 export const metadata: Metadata = {
   title: "Collection",
   description:
-    "Track your UniVersus card collection — owned copies, progress, and inventory alongside your decks.",
+    "Track your card collection — owned copies, trade binder, and what your decks still need.",
 };
 
 export default async function CollectionLayout({

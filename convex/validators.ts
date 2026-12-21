@@ -409,6 +409,8 @@ export const collectionEntryValidator = v.object({
   quantity: v.number(),
   condition: v.optional(v.string()),
   isFoil: v.optional(v.boolean()),
+  oracleId: v.optional(v.string()),
+  tradeQuantity: v.optional(v.number()),
   game: v.optional(gameIdValidator),
 });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
+import { OwnedBadge } from "@/components/collection/owned-badge";
 import { cn } from "@/lib/utils";
 import { DeckCardRowControls } from "./controls";
 import { DeckCardRowProvider, useDeckCardRowContext } from "./context";
@@ -72,6 +73,7 @@ function DeckCardRowContent() {
           )}
         >
           <p className="truncate text-xs font-medium leading-tight">{card.name}</p>
+          <OwnedBadge card={card} needed={count} className="ml-2 shrink-0" />
         </div>
 
         <span

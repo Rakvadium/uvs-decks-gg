@@ -171,21 +171,8 @@ export default defineSchema({
     .index("by_game_and_type_and_name", ["game", "type", "name"])
     .index("by_game_and_oracleId", ["game", "oracleId"])
     .index("by_game_and_setName", ["game", "setName"])
-    .index("by_setCode_and_collectorNumber", ["setCode", "collectorNumber"])
-    .index("by_setCode_and_name", ["setCode", "name"])
-    .index("by_setName", ["setName"])
-    .index("by_setNumber", ["setNumber"])
-    .index("by_rarity", ["rarity"])
-    .index("by_type", ["type"])
-    .index("by_type_and_name", ["type", "name"])
-    .index("by_difficulty", ["difficulty"])
-    .index("by_oracleId", ["oracleId"])
     .index("by_backCardId", ["backCardId"])
     .index("by_frontCardId", ["frontCardId"])
-    .index("by_isVariant", ["isVariant"])
-    .index("by_collectorNumber", ["collectorNumber"])
-    .index("by_control", ["control"])
-    .index("by_speed", ["speed"])
     .searchIndex("search_tier1_name", {
       searchField: "searchName",
       filterFields: ["game"],
@@ -509,11 +496,27 @@ export default defineSchema({
     quantity: v.number(),
     condition: v.optional(v.string()),
     isFoil: v.optional(v.boolean()),
+    /** One row per (user, printing): art variants are separate `cards` rows sharing an `oracleId`. */
+    oracleId: v.optional(v.string()),
+    /** Copies of this printing offered in the user's trade binder (never more than `quantity`). */
+    tradeQuantity: v.optional(v.number()),
     game: v.optional(gameIdValidator),
   })
     .index("by_user", ["userId"])
     .index("by_user_and_game", ["userId", "game"])
     .index("by_user_and_card", ["userId", "cardId"]),
+
+  /** Market price per printing, loaded by `cardPrices.importPrices`. Prices are integer cents (USD). */
+  cardPrices: defineTable({
+    game: gameIdValidator,
+    cardId: v.id("cards"),
+    marketCents: v.number(),
+    lowCents: v.optional(v.number()),
+    source: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_card", ["cardId"])
+    .index("by_game_and_card", ["game", "cardId"]),
 
   sessions: defineTable({
     userId: v.id("users"),

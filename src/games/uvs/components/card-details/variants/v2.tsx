@@ -18,6 +18,7 @@ import {
 import { CardDetailsAdminJsonControls } from "../card-details-admin-json-controls";
 import { CardVariantSaveDialog, CardVariantSaveTrigger } from "../card-variant-save-dialog";
 import { OraclePrintingsCarousel } from "@/components/card/oracle-printings-carousel";
+import { CardCollectionControl } from "@/components/collection/card-collection-control";
 import { DeckSectionControls } from "../deck-section-controls";
 import {
   CardDetailsReadoutPanel,
@@ -51,6 +52,7 @@ function CardDetailsPrintingsBlock({
         onSelectPrinting={(c) => onSelectPrinting?.(c)}
         className="max-w-none"
       />
+      <CardCollectionControl card={card} />
       {isAdmin ? (
         <div className="flex justify-center">
           <CardVariantSaveTrigger
