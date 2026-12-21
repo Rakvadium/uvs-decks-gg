@@ -2,8 +2,17 @@ import { ConvexCredentials } from "@convex-dev/auth/providers/ConvexCredentials"
 import { Password } from "@convex-dev/auth/providers/Password";
 import { convexAuth } from "@convex-dev/auth/server";
 import { ConvexError } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { z } from "zod";
 import { internal } from "./_generated/api";
+import { rateLimiter } from "./rateLimit";
+import {
+  hashPassword,
+  isPrehashedSecret,
+  passwordCrypto,
+  toPrehashedSecret,
+  verifyPasswordHash,
+} from "./lib/passwordProvider";
 import { passwordRequirementError } from "./lib/password";
 import { isReservedAgentEmail } from "./lib/reservedIdentity";
 import { ResendOTPPasswordReset } from "./ResendOTPPasswordReset";
@@ -37,35 +46,101 @@ function normalizeAuthEmail(email: unknown): string {
   return parsed.data;
 }
 
-const passwordProvider = Password({
-  profile(params): { email: string } | { email: string; username: string } {
-    const email = normalizeAuthEmail(params.email);
-    // Runs for every password flow (signUp, signIn, reset, ...).
-    if (isReservedAgentEmail(email)) {
-      throw new ConvexError("This account cannot use password sign-in.");
+function passwordProfile(params: Record<string, unknown>): { email: string } | { email: string; username: string } {
+  const email = normalizeAuthEmail(params.email);
+  // Runs for every password flow (signUp, signIn, reset, ...).
+  if (isReservedAgentEmail(email)) {
+    throw new ConvexError("This account cannot use password sign-in.");
+  }
+  if (params.flow === "signUp") {
+    const username =
+      typeof params.username === "string" ? params.username.trim() : params.username;
+    const parsed = SignUpProfileSchema.safeParse({ email, username });
+    if (!parsed.success) {
+      throw new ConvexError(parsed.error.issues[0]?.message ?? "Invalid sign-up details");
     }
-    if (params.flow === "signUp") {
-      const username =
-        typeof params.username === "string" ? params.username.trim() : params.username;
-      const parsed = SignUpProfileSchema.safeParse({ email, username });
-      if (!parsed.success) {
-        throw new ConvexError(parsed.error.issues[0]?.message ?? "Invalid sign-up details");
-      }
-      return {
-        email: parsed.data.email,
-        username: parsed.data.username.trim().toLowerCase(),
-      };
-    }
-    return { email };
-  },
-  validatePasswordRequirements: (password: string) => {
-    const message = passwordRequirementError(password);
-    if (message) {
-      throw new ConvexError(message);
-    }
-  },
+    return {
+      email: parsed.data.email,
+      username: parsed.data.username.trim().toLowerCase(),
+    };
+  }
+  return { email };
+}
+
+function assertPasswordRequirements(password: string) {
+  // Prehashed values were validated in plain text before hashing (see `authorize` below).
+  if (isPrehashedSecret(password)) return;
+  const message = passwordRequirementError(password);
+  if (message) {
+    throw new ConvexError(message);
+  }
+}
+
+const basePasswordProvider = Password({
+  profile: passwordProfile,
+  validatePasswordRequirements: assertPasswordRequirements,
   reset: ResendOTPPasswordReset,
+  crypto: passwordCrypto,
 });
+
+type PasswordOptions = {
+  authorize: (
+    params: Record<string, unknown>,
+    ctx: Parameters<Parameters<typeof ConvexCredentials>[0]["authorize"]>[1],
+  ) => Promise<{ userId: Id<"users">; sessionId?: Id<"authSessions"> } | null>;
+};
+
+/**
+ * Convex Auth hashes and verifies passwords inside its `auth:store` mutation, which Convex
+ * hard-limits to 1s of execution; Scrypt can blow past that (production sign-in timed out).
+ * Actions have no such limit, so the sign-in action does the Scrypt work itself:
+ *  - signIn: look up the stored hash, rate-limit, verify here, return the user.
+ *  - signUp / reset-verification: validate, hash here, and hand the mutation a prehashed
+ *    value (`passwordCrypto.hashSecret` stores it verbatim).
+ * Hash format is unchanged (lucia Scrypt), so existing accounts keep working.
+ */
+const passwordProvider = (() => {
+  const base = basePasswordProvider as unknown as { options: PasswordOptions } & Record<string, unknown>;
+  const baseAuthorize = base.options.authorize;
+
+  const authorize: PasswordOptions["authorize"] = async (params, ctx) => {
+    const flow = params.flow;
+
+    if (flow === "signIn") {
+      const { email } = passwordProfile(params);
+      const password = params.password;
+      if (typeof password !== "string") {
+        throw new Error("Missing `password` param for `signIn` flow");
+      }
+      const credential = await ctx.runQuery(internal.authPassword.getPasswordCredential, { email });
+      if (credential === null) {
+        throw new Error("Invalid credentials");
+      }
+      const key = String(credential.accountId);
+      const limit = await rateLimiter.check(ctx, "passwordSignInFailure", { key });
+      if (!limit.ok) {
+        throw new Error("Invalid credentials");
+      }
+      if (!(await verifyPasswordHash(credential.secret, password.normalize("NFKC")))) {
+        await rateLimiter.limit(ctx, "passwordSignInFailure", { key });
+        throw new Error("Invalid credentials");
+      }
+      await rateLimiter.reset(ctx, "passwordSignInFailure", { key });
+      return { userId: credential.userId };
+    }
+
+    const field = flow === "signUp" ? "password" : flow === "reset-verification" ? "newPassword" : null;
+    const plain = field === null ? undefined : params[field];
+    if (field !== null && typeof plain === "string") {
+      assertPasswordRequirements(plain);
+      const hashed = toPrehashedSecret(await hashPassword(plain));
+      return baseAuthorize({ ...params, [field]: hashed }, ctx);
+    }
+    return baseAuthorize(params, ctx);
+  };
+
+  return { ...base, options: { ...base.options, authorize } } as unknown as typeof basePasswordProvider;
+})();
 
 export default passwordProvider;
 
