@@ -1,4 +1,4 @@
-import { RateLimiter, MINUTE, DAY } from "@convex-dev/rate-limiter";
+import { RateLimiter, MINUTE, HOUR, DAY } from "@convex-dev/rate-limiter";
 import { components } from "./_generated/api";
 import { internalMutation, mutation } from "./_generated/server";
 import { v } from "convex/values";
@@ -33,6 +33,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
     kind: "fixed window",
     rate: 5,
     period: DAY,
+  },
+  // Failed password sign-ins per account (replaces Convex Auth's in-mutation limiter, which we bypass).
+  passwordSignInFailure: {
+    kind: "token bucket",
+    rate: 10,
+    period: HOUR,
+    capacity: 10,
   },
   // Each scan is a paid vision request; the bucket allows a quick burst then ~30 cards a minute.
   collectionScanUser: {
