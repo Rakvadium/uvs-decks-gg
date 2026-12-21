@@ -34,6 +34,9 @@ export const passwordCrypto = {
     return hashPassword(secret);
   },
   async verifySecret(secret: string, hash: string): Promise<boolean> {
+    // A duplicate sign-up passes a fresh salted hash to auth:store. It cannot
+    // verify the existing password, and running Scrypt here risks a timeout.
+    if (isPrehashedSecret(secret)) return false;
     return verifyPasswordHash(hash, secret);
   },
 };
