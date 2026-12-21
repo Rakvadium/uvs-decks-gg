@@ -8,6 +8,7 @@ import { OptionTile } from "@/components/ui/option-tile";
 import { Slider } from "@/components/ui/slider";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
+import { GalleryCollectionModeField } from "./collection-mode-field";
 import { useGalleryTopBarFiltersContext } from "./context";
 
 type ViewMode = "card" | "list" | "details";
@@ -62,6 +63,7 @@ export function GalleryViewModeFields({
 
   const modeAndDensity = (
     <>
+      <GalleryCollectionModeField />
       <ViewModeOptions modes={availableModes} value={currentMode} onValueChange={actions.setViewMode} />
 
       {currentMode === "card" ? (

@@ -2,12 +2,15 @@
 
 import { type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { OwnedBadge } from "@/components/collection/owned-badge";
 import { CardDeckActions } from "./deck-actions";
 import { CardFlipControl } from "./flip-control";
 import { useCardGridItemContext } from "./context";
 
 export function CardGridItemFrame({ children }: { children: ReactNode }) {
   const {
+    card,
+    deckCount,
     dragHandleProps,
     handleCardClick,
     handleKeyDown,
@@ -63,6 +66,7 @@ export function CardGridItemFrame({ children }: { children: ReactNode }) {
       />
 
       {children}
+      <OwnedBadge card={card} needed={deckCount} className="pointer-events-none absolute left-1.5 top-1.5 z-sticky" />
       <CardFlipControl />
       <CardDeckActions />
     </div>

@@ -467,6 +467,7 @@ const CLASSNAME_FORWARDERS = {
   IconToolbarButton: "Button",
   InlineScopeSelect: "SelectTrigger",
   LeftSidebarUserMenuTrigger: "Button",
+  OwnedBadge: "Badge",
   StartingCharacterButton: "Button",
   TierListModerationBadge: "Badge",
 };

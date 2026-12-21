@@ -20,6 +20,7 @@ import { useGameModule } from "@/games/game-context";
 import type { CachedCard } from "@/lib/universus/card-store";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useLocationSearchParams } from "@/hooks/useLocationSearchParams";
+import { useCollectionOptional } from "@/providers/CollectionProvider";
 import { useUIState, type CardFilters, type GalleryViewMode } from "@/providers/UIStateProvider";
 import { clampGalleryCardsPerRow } from "@/lib/gallery/cards-per-row-preference";
 import {
@@ -116,6 +117,7 @@ export function GalleryFiltersProvider({ children }: { children: ReactNode }) {
     totalCards: catalogTotalCards,
   } = useCardCatalog();
   const { formats } = useCardReferenceData();
+  const collection = useCollectionOptional();
   const [search, setSearchState] = useState("");
   const [searchMode, setSearchModeState] = useState<SearchMode>("all");
 
@@ -289,10 +291,15 @@ export function GalleryFiltersProvider({ children }: { children: ReactNode }) {
     [deferredGalleryFilters, deferredSearch, deferredSearchMode, pipelineEffectiveFormat]
   );
 
+  // Collection mode needs the signed-in collection; without it the toggle is hidden, so ignore a stale flag.
+  const ownsCard = collection?.enabled && !collection.isLoading ? collection.ownsCard : null;
+  const ownedOnly = deferredGalleryFilters.ownedOnly === true && ownsCard !== null;
+
   const filteredCards = useMemo(() => {
     const filtered = getFilteredCards(pipelineFilters);
-    return sortCards(filtered, deferredSortOptions, filterDefinition);
-  }, [getFilteredCards, pipelineFilters, deferredSortOptions, filterDefinition]);
+    const visible = ownedOnly && ownsCard ? filtered.filter((card) => ownsCard(card)) : filtered;
+    return sortCards(visible, deferredSortOptions, filterDefinition);
+  }, [getFilteredCards, pipelineFilters, deferredSortOptions, filterDefinition, ownedOnly, ownsCard]);
 
   const formatCardCount = useMemo(() => {
     return getFilteredCards({
@@ -327,6 +334,7 @@ export function GalleryFiltersProvider({ children }: { children: ReactNode }) {
     if (filters.keywords?.length) count++;
     if (filters.colors?.length) count++;
     if (filters.tags?.length) count++;
+    if (galleryFilters.ownedOnly === true) count++;
     count += countActiveStatRanges(filterDefinition, filters);
     return count;
   }, [filters, galleryFilters, defaultFormat, filterDefinition]);

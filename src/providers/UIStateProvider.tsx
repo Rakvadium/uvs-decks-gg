@@ -59,6 +59,8 @@ export interface CardFilters extends GameFilterFields {
   abilityTiming?: string[];
   isDualFaced?: boolean;
   isReleased?: boolean;
+  /** Gallery collection mode: only cards the viewer owns (any printing). */
+  ownedOnly?: boolean;
 }
 
 export type GalleryViewMode = "grid" | "list" | "details";
