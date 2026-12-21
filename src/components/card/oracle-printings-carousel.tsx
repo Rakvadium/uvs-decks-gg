@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useGameId } from "@/games/game-context";
 import { useCardCatalog } from "@/lib/universus/card-data-provider";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCollectionOptional } from "@/providers/CollectionProvider";
 
 interface OraclePrintingsCarouselProps {
   oracleId: string | undefined;
@@ -24,6 +25,7 @@ export function OraclePrintingsCarousel({
   className,
 }: OraclePrintingsCarouselProps) {
   const game = useGameId();
+  const collection = useCollectionOptional();
   const printings = useQuery(
     api.cards.getCardVariants,
     oracleId ? { game, oracleId } : "skip"
@@ -93,6 +95,11 @@ export function OraclePrintingsCarousel({
                     {c.isVariant === true ? (
                       <span className="chrome-label-case text-center text-[10px] text-warning">
                         Alt
+                      </span>
+                    ) : null}
+                    {collection?.enabled && collection.getPrintingQuantity(c._id) > 0 ? (
+                      <span className="text-center text-[10px] font-semibold tabular-nums text-primary">
+                        Own {collection.getPrintingQuantity(c._id)}
                       </span>
                     ) : null}
                   </button>

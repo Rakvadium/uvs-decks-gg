@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useConvexAuth } from "convex/react";
 import { ChevronLeft, ChevronRight, RotateCcw, X } from "lucide-react";
 import { OraclePrintingsCarousel } from "@/components/card/oracle-printings-carousel";
+import { CardCollectionControl } from "@/components/collection/card-collection-control";
 import { GalleryGuestDeckAuthPrompt } from "@/components/gallery/gallery-guest-deck-auth-prompt";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -144,6 +145,7 @@ export function CardDetailsDialog({
               }
               className="mt-3"
             />
+            <CardCollectionControl card={displayCard} className="mt-3" />
           </div>
 
           <div className="relative flex min-w-0 flex-col max-md:flex-none md:min-h-0 md:flex-1">

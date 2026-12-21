@@ -34,6 +34,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
     rate: 5,
     period: DAY,
   },
+  // Each scan is a paid vision request; the bucket allows a quick burst then ~30 cards a minute.
+  collectionScanUser: {
+    kind: "token bucket",
+    rate: 30,
+    period: MINUTE,
+    capacity: 12,
+  },
 });
 
 export const consumeMcpRateLimit = internalMutation({

@@ -5,6 +5,7 @@ import { FileText, Hexagon, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCardNavigation } from "@/components/card/navigation-context";
 import { OraclePrintingsCarousel } from "@/components/card/oracle-printings-carousel";
+import { CardCollectionControl } from "@/components/collection/card-collection-control";
 import { usePrefersReducedMotion } from "@/lib/reduced-motion";
 import { useTcgDraggable } from "@/lib/dnd";
 import { cn } from "@/lib/utils";
@@ -94,6 +95,7 @@ export function CardDetailsListItem({ card, onOpenCardDetails, imagePriority = f
               onSelectPrinting={(next) => setPicked(next._id === card._id ? null : { baseId: card._id, card: next })}
               className="mx-auto max-w-[260px] lg:mx-0"
             />
+            <CardCollectionControl card={displayCard} className="mx-auto max-w-[260px] lg:mx-0" />
 
             <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-start">
               {hasBack ? (

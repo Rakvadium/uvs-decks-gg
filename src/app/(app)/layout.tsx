@@ -8,6 +8,7 @@ import {
   ActiveDeckProvider,
   DeckCollaborationProvider,
   DeckDetailsProvider,
+  CollectionProvider,
 } from "@/providers";
 import { UniversusMediaDockProvider } from "@/providers/UniversusMediaDockProvider";
 import { useGameFeatures } from "@/games/game-context";
@@ -454,17 +455,19 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <AuthGuard>
       <UIStateProvider>
-        <ActiveDeckProvider>
-          <TcgDndProvider>
-            <ShellSlotProvider>
-              <UniversusMediaDockProvider>
-              <FeedbackDialogProvider>
-                <ShellLayout>{children}</ShellLayout>
-              </FeedbackDialogProvider>
-              </UniversusMediaDockProvider>
-            </ShellSlotProvider>
-          </TcgDndProvider>
-        </ActiveDeckProvider>
+        <CollectionProvider>
+          <ActiveDeckProvider>
+            <TcgDndProvider>
+              <ShellSlotProvider>
+                <UniversusMediaDockProvider>
+                <FeedbackDialogProvider>
+                  <ShellLayout>{children}</ShellLayout>
+                </FeedbackDialogProvider>
+                </UniversusMediaDockProvider>
+              </ShellSlotProvider>
+            </TcgDndProvider>
+          </ActiveDeckProvider>
+        </CollectionProvider>
       </UIStateProvider>
     </AuthGuard>
   );

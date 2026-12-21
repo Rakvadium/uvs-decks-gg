@@ -1,3 +1,4 @@
+import { OwnedBadge } from "@/components/collection/owned-badge";
 import { Badge } from "@/components/ui/badge";
 import { useCardListItemContext } from "./context";
 
@@ -21,6 +22,7 @@ export function CardListItemDetails() {
         ) : null}
         {card.setName ? <span className="truncate">{card.setName}</span> : null}
         {card.rarity ? <span>{card.rarity}</span> : null}
+        <OwnedBadge card={card} />
       </div>
     </div>
   );
