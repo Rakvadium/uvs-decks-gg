@@ -10,15 +10,6 @@ const PREHASHED_PREFIX = "$tcgdecks-prehashed$";
 
 const scrypt = new Scrypt();
 
-/** Same format as Convex Auth's default (lucia Scrypt, `salt:key`), so existing hashes stay valid. */
-export async function hashPassword(password: string): Promise<string> {
-  return scrypt.hash(password);
-}
-
-export async function verifyPasswordHash(hash: string, password: string): Promise<boolean> {
-  return scrypt.verify(hash, password);
-}
-
 export function toPrehashedSecret(hash: string): string {
   return PREHASHED_PREFIX + hash;
 }
@@ -31,9 +22,12 @@ export function isPrehashedSecret(secret: string): boolean {
 export const passwordCrypto = {
   async hashSecret(secret: string): Promise<string> {
     if (isPrehashedSecret(secret)) return secret.slice(PREHASHED_PREFIX.length);
-    return hashPassword(secret);
+    return scrypt.hash(secret);
   },
   async verifySecret(secret: string, hash: string): Promise<boolean> {
-    return verifyPasswordHash(hash, secret);
+    // A duplicate sign-up passes a fresh salted hash to auth:store. It cannot
+    // verify the existing password, and running Scrypt here risks a timeout.
+    if (isPrehashedSecret(secret)) return false;
+    return scrypt.verify(hash, secret);
   },
 };

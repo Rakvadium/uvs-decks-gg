@@ -12,6 +12,8 @@ import {
   useState,
 } from "react";
 import { useConvex } from "convex/react";
+import { usePathname } from "next/navigation";
+import { isAuthFlowPath } from "@shared/auth-handoff";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
@@ -298,6 +300,10 @@ function CardDataProviderInner({ children }: CardDataProviderProps) {
 export function CardDataProvider({ children }: CardDataProviderProps) {
   const isClient = useIsClient();
   const game = useGameId();
+  const pathname = usePathname();
+  // Transient auth pages should not hydrate or sync a full game catalog on each host.
+  if (isAuthFlowPath(pathname)) return children;
+
   // The inner provider mounts after hydration; start the cache read now so it overlaps hydration.
   if (typeof window !== "undefined") prefetchCardCache(game);
 
